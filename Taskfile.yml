@@ -2,11 +2,12 @@ version: '3'
 
 tasks:
   setup:
-    desc: Build .venv, create config.toml and link the commands onto your PATH
+    desc: Build .venv, create config.toml, link the commands onto your PATH and let direnv load the devbox environment
     cmds:
       - uv sync
       - task: config
       - .venv/bin/python -m cli_kit.link .
+      - if command -v devbox >/dev/null && command -v direnv >/dev/null; then direnv allow; fi
 
   config:
     internal: true
