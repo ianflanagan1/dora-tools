@@ -1,0 +1,24 @@
+# The agent worktree pool's settings for this repository:
+# see ~/projects/agent-worktrees/README.md.
+
+# The task that must pass before task agent:land fast-forwards main: the
+# same one the pre-commit hook runs, here on the rebased tree. Land commits
+# what its fixers change after the rebase.
+land_verify = "pre-commit"
+
+# config.toml lists the repositories dora sync syncs and where it keeps what it
+# reads, and git ignores it. dora reads it from the checkout it runs from, so a
+# slot copies the main checkout's, and dora run from the slot reads the same
+# settings.
+copy = ["config.toml"]
+
+# Each watched lockfile's setup command, run in a slot when the lockfile
+# differs from the one the slot last ran it for. The slot builds its own
+# .venv from uv.lock; it never shares the main checkout's.
+[[lockfiles]]
+path = "devbox.lock"
+run = "devbox install"
+
+[[lockfiles]]
+path = "uv.lock"
+run = "devbox run -- uv sync --locked"

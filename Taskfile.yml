@@ -1,13 +1,34 @@
-version: '3'
+version: "3"
+
+# Every task but setup runs python-preset-ianf-strict-2's, from this
+# directory. The preset is a dev dependency, so .venv holds it once task setup
+# has run uv sync; Python finds its directory there.
+vars:
+  PRESET_TASKS:
+    # Task reads every variable before it runs any task, setup included, so
+    # this never fails: before uv sync it gives a path that doesn't exist,
+    # which each task's precondition reports.
+    sh: echo "$(.venv/bin/python -c 'import importlib.resources as r; print(r.files("python_preset_ianf_strict_2"))' 2>/dev/null || echo missing)/Taskfile.project.yml"
+
+includes:
+  # The agent worktree pool: task agent:start, agent:land, agent:status.
+  agent:
+    taskfile: ~/projects/agent-worktrees/Taskfile.agent.yml
+    optional: true
 
 tasks:
   setup:
-    desc: Build .venv, create config.toml, link the commands onto your PATH and let direnv load the devbox environment
+    desc: Use the committed git hooks, build .venv, create config.toml, link the commands onto your PATH, and let direnv load the devbox environment
     cmds:
+      # The pre-commit hook runs task pre-commit. Git reads a relative hooks path from the
+      # top of the working tree, so each agent slot runs its own copy of .githooks.
+      - git config core.hooksPath .githooks
       - uv sync
       - task: config
-      - .venv/bin/python -m cli_kit.link .
-      - if command -v devbox >/dev/null && command -v direnv >/dev/null; then direnv allow; fi
+      # Only in the main checkout: in an agent slot it would point your commands at the slot.
+      - if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]; then .venv/bin/python -m cli_kit.link .; fi
+      # A new task process, so that it finds the preset uv sync has just installed.
+      - task setup:preset
 
   config:
     internal: true
@@ -17,19 +38,78 @@ tasks:
       - cp config.example.toml config.toml
       - echo "✔ Created config.toml from config.example.toml. List the repositories to sync in it; git ignores it."
 
-  test:
-    desc: Run the tests
+  # setup's second half; no desc, so task --list leaves it out.
+  setup:preset:
+    preconditions: &preset-installed
+      - sh: test -f {{shellQuote .PRESET_TASKS}}
+        msg: "python-preset-ianf-strict-2 isn't in .venv: run task setup"
     cmds:
-      - uv run pytest --quiet
+      - task -t {{shellQuote .PRESET_TASKS}} setup
 
-  lint:
-    desc: Lint, and check formatting
+  pre-commit:
+    desc: With everything staged, fix what the fixers can, lint, analyze, run the unit tests and stage the fixes; the git pre-commit hook runs it
+    # The fixers and checks work on the files on disk, not the index, so what
+    # is committed must be exactly the working tree: no unstaged change and no
+    # untracked file that isn't ignored.
+    preconditions:
+      - sh: git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]
+        msg: "Unstaged or untracked changes: run git add -A, then commit again"
+      - sh: test -f {{shellQuote .PRESET_TASKS}}
+        msg: "python-preset-ianf-strict-2 isn't in .venv: run task setup"
     cmds:
-      - uv run ruff check
-      - uv run ruff format --check
+      - task -t {{shellQuote .PRESET_TASKS}} pre-commit
+      # Stage what the fixers changed, so it goes into the commit; git reads
+      # the index again after the hook. Nothing partly staged can be lost: the
+      # precondition made the index match the working tree before the fixers
+      # ran, so the working tree now holds the staged changes plus the fixers'
+      # own, and nothing else.
+      - git add -A
 
   check:
-    desc: Lint, then test, failing on any problem
+    desc: For CI. Fail where a fixer would change a file, lint, analyze and run every test; changes nothing
+    preconditions: *preset-installed
     cmds:
-      - task: lint
-      - task: test
+      - task -t {{shellQuote .PRESET_TASKS}} check
+
+  fix:
+    desc: Apply every fixer's fixes; fails only when a tool errors, never on a finding it can't fix
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} fix
+
+  fix:check:
+    desc: Run every fixer without fixing; fails if any would change a file
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} fix:check
+
+  lint:
+    desc: Check the project's own rules (pinned Python, no suppression comments, no settings of its own, coupled markers); reports, fixes nothing
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} lint
+
+  analyze:
+    desc: Ruff, basedpyright, vulture and uv audit; reports, fixes nothing
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} analyze
+
+  test:unit:
+    desc: The unit tests, every test not marked integration
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} test:unit
+
+  test:all:
+    desc: Every test, including those marked integration, which need real outside services
+    aliases: [test]
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} test:all
+
+  dead-code-report:
+    desc: Print the code vulture guesses is unused, down to 60% confidence; checks nothing
+    preconditions: *preset-installed
+    cmds:
+      - task -t {{shellQuote .PRESET_TASKS}} dead-code-report

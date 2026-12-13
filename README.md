@@ -100,6 +100,7 @@ src/dora/
 ├── sync.py         syncing one repository into the store, through the git host's GitHostApi
 ├── config.py       this machine's settings: which repositories to sync, and where the file is
 ├── checks.py       every requirement in docs/requirements.md, and the check of each that can be checked
+├── memory_sites.py a Bitbucket and a Jira held in memory, for the tests
 └── commands/
     ├── sync.py     dora sync
     └── check.py    dora check: running the checks and reporting them
@@ -109,10 +110,10 @@ To check a new requirement, add it to docs/requirements.md first, then a functio
 
 ## Development
 
-```sh
-devbox run -- task test   # pytest
-devbox run -- task lint   # ruff check and format
-devbox run -- task check  # lint, then test, failing on any problem
-```
+The tools, tasks and their settings come from python-preset-ianf-strict-2, which `pyproject.toml` takes as a dev dependency and `devbox.json` includes, both pinned to its release tag on GitHub.
 
-Tests run the checks against a fake Bitbucket and Jira, in `tests/conftest.py`. Tests use `--import-mode=importlib`; share helpers through fixtures in `conftest.py`, not by importing it.
+Before each commit the hook runs `task pre-commit`: it applies ruff's fixes and formatting, then runs ruff, basedpyright, vulture, `uv audit` and the unit tests, and adds the fixers' changes to the commit. Stage everything first (`git add -A`): the hook refuses a commit that leaves changes unstaged or files untracked. `devbox run -- task check` is CI's version: it changes nothing, fails where a fixer would change a file, and runs the integration tests too. `devbox run -- task --list` lists the rest.
+
+Tests run the checks against a fake Bitbucket and Jira, in `src/dora/memory_sites.py`, which `tests/conftest.py` gives them as fixtures. Tests use `--import-mode=importlib`; share helpers through fixtures in `conftest.py`, not by importing it.
+
+To run parallel Claude Code sessions, each in its own worktree, start each with `task agent:start` from the repository root. That needs the agent-worktrees repository checked out at `~/projects/agent-worktrees`; the other tasks work without it. A slot copies the main checkout's `config.toml`. `task setup` links the commands only in the main checkout, never in an agent slot.

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs task pre-commit before each commit: it refuses unless everything is
+# staged, applies every fixer, lints, analyzes and runs the unit tests, then
+# stages the fixers' changes so they go into the commit.
+# task setup points git at this directory (core.hooksPath).
+set -eu
+
+if command -v devbox >/dev/null 2>&1; then
+  devbox run -- task pre-commit
+else
+  task pre-commit
+fi
