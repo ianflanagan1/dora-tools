@@ -12,7 +12,6 @@ from cli_kit.outcome import Precondition
 from jira_tools import config as jira_config
 from jira_tools import session as jira_session
 from jira_tools.api import Jira
-
 from repo_settings import Invalid
 
 from dora.project import Project

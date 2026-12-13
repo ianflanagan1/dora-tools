@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from cli_kit.outcome import Precondition
-
 from repo_settings import Invalid
 
 from dora import checks
