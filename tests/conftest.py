@@ -1,4 +1,5 @@
-"""A fake Bitbucket and Jira for the checks, and a project made from them."""
+"""A fake Bitbucket and Jira for the checks, and a project made from them. And no test's git
+sees the variables a git hook sets."""
 
 from datetime import UTC, datetime
 
@@ -10,6 +11,28 @@ from dora.memory_sites import FakeBitbucket, FakeJira
 from dora.project import Project, Ref, Settings
 
 SINCE = datetime(2026, 7, 1, tzinfo=UTC)
+
+GIT_HOOK_VARIABLES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_PREFIX",
+    "GIT_EDITOR",
+    "GIT_AUTHOR_NAME",
+    "GIT_AUTHOR_EMAIL",
+    "GIT_AUTHOR_DATE",
+    "GIT_COMMITTER_NAME",
+    "GIT_COMMITTER_EMAIL",
+    "GIT_COMMITTER_DATE",
+)
+
+
+@pytest.fixture(autouse=True)
+def no_git_hook_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A git hook runs with variables that point git at the repository being committed, and fix
+    the commit's author and date. Inside the hook they would reach the tests' own repositories."""
+    for name in GIT_HOOK_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
