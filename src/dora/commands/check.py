@@ -1,22 +1,9 @@
-"""dora check [repo] [--since <date>]
+"""dora check [repo] [--since <date>]"""
 
-Checks a repository against every requirement of the DORA metrics that can be checked, as
-dora-tools' docs/requirements.md lists them, and reports each. repo is git-host/workspace/name, such
-as bitbucket.org/team/app, or a clone's folder; the clone the current folder is in unless given.
-Its settings are read from what's committed on its main branch, not from the clone:
-
-    ✔  met
-    ✘  missed, with what was found
-    ?  for a person to look at, or not checked, such as for want of a token's scope
-    –  optional, or can't be checked at all, and why
-
-Settings are checked as they are now; habits in the pull requests merged and the production
-failures recorded since --since, 90 days ago unless given. It reads Bitbucket and Jira and
-changes nothing. It ends ⚠️ when a requirement is missed.
-"""
-
+import argparse
 import sys
 from datetime import UTC, datetime, timedelta
+from typing import final
 
 from cli_kit import cli
 from cli_kit.colour import BOLD, CYAN, GREEN, GREY, YELLOW, Style
@@ -36,19 +23,45 @@ MARKS = {
 }
 
 
+_DESCRIPTION = """\
+Checks a repository against every requirement of the DORA metrics that can be checked, as
+dora-tools' docs/requirements.md lists them, and reports each. repo is git-host/workspace/name, such
+as bitbucket.org/team/app, or a clone's folder; the clone the current folder is in unless given.
+Its settings are read from what's committed on its main branch, not from the clone:
+
+    ✔  met
+    ✘  missed, with what was found
+    ?  for a person to look at, or not checked, such as for want of a token's scope
+    –  optional, or can't be checked at all, and why
+
+Settings are checked as they are now; habits in the pull requests merged and the production
+failures recorded since --since, 90 days ago unless given. It reads Bitbucket and Jira and
+changes nothing. It ends ⚠️ when a requirement is missed.
+"""
+
+
+@final
+class _Arguments(argparse.Namespace):
+    """check's arguments: the repository and the date to check habits since, either absent."""
+
+    repo: str | None = None
+    since: datetime | None = None
+
+
 def register(subparsers: cli.Subparsers) -> None:
-    parser = subparsers.add_parser(
+    parser = subparsers.add_command(
         "check",
-        help="check a repository has what the DORA metrics need",
-        description=__doc__.split("\n\n", 1)[1],
+        "check a repository has what the DORA metrics need",
+        _DESCRIPTION,
+        _Arguments,
+        lambda args: check(args.repo, args.since),
     )
-    parser.add_argument("repo", nargs="?", help="git-host/workspace/name, or a clone's folder")
-    parser.add_argument(
+    _ = parser.add_argument("repo", nargs="?", help="git-host/workspace/name, or a clone's folder")
+    _ = parser.add_argument(
         "--since",
         type=parse_since,
         help=f"check habits since this date or time; {DEFAULT_DAYS} days ago unless given",
     )
-    parser.set_defaults(run=lambda args: check(args.repo, args.since))
 
 
 def check(

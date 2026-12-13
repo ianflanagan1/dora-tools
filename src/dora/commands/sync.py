@@ -1,5 +1,18 @@
-"""dora sync [repo]... [--since <date>]
+"""dora sync [repo]... [--since <date>]"""
 
+import argparse
+from datetime import UTC, datetime
+from typing import final
+
+from cli_kit import cli, outcome
+from cli_kit.outcome import Done, Failure, NothingToDo, Precondition, Problem
+from repo_tools.git_host_commands import parse_since
+
+from dora import config, project, tracker
+from dora.store import Store
+from dora.sync import Synced, sync
+
+_DESCRIPTION = """\
 Reads each repository's production deployments, the commits each shipped, its merged pull
 requests and its production failures from its git host and tracker, into the SQLite file the
 metrics are calculated from. repo is git-host/workspace/name, such as bitbucket.org/team/app, or a
@@ -13,30 +26,34 @@ It only reads from the git host and tracker, and writes only to the SQLite file:
 ~/.local/share/dora/dora.sqlite unless config.toml says otherwise.
 """
 
-from datetime import UTC, datetime
 
-from cli_kit import cli, outcome
-from cli_kit.outcome import Done, Failure, NothingToDo, Precondition, Problem
-from repo_tools.git_host_commands import parse_since
+@final
+class _Arguments(argparse.Namespace):
+    """sync's arguments: the repositories, which argparse always gives, if only as an empty list,
+    and the date to read back to."""
 
-from dora import config, project, tracker
-from dora.store import Store
-from dora.sync import Synced, sync
+    repo: list[str]
+    since: datetime | None = None
+
+    def __init__(self, *, repo: list[str], **parsed: object) -> None:
+        super().__init__(**parsed)
+        self.repo = repo
 
 
 def register(subparsers: cli.Subparsers) -> None:
-    parser = subparsers.add_parser(
+    parser = subparsers.add_command(
         "sync",
-        help="read repositories' delivery data into the local database",
-        description=__doc__.split("\n\n", 1)[1],
+        "read repositories' delivery data into the local database",
+        _DESCRIPTION,
+        _Arguments,
+        lambda args: run(args.repo, args.since),
     )
-    parser.add_argument(
+    _ = parser.add_argument(
         "repo",
         nargs="*",
         help="git-host/workspace/name, or a clone's folder; config.toml's if none",
     )
-    parser.add_argument("--since", type=parse_since, help="read back to this date or time")
-    parser.set_defaults(run=lambda args: run(args.repo, args.since))
+    _ = parser.add_argument("--since", type=parse_since, help="read back to this date or time")
 
 
 def run(given: list[str], since: datetime | None = None) -> Done | NothingToDo:

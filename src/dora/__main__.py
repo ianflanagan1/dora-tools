@@ -6,11 +6,10 @@ from cli_kit import cli
 
 from dora.commands import check, sync
 
-COMMANDS = [sync, check]
 
-
-def main(argv: list[str] | None = None) -> int:
-    return cli.run("dora", "The DORA metrics of a team's delivery.", COMMANDS, argv)
+def main() -> int:
+    """Runs the command named on the command line and returns its exit status."""
+    return cli.run("dora", "The DORA metrics of a team's delivery.", [sync, check], sys.argv[1:])
 
 
 if __name__ == "__main__":
