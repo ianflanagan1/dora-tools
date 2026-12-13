@@ -37,7 +37,7 @@ def test_a_project_meeting_everything_ends_with_nothing_to_do(
     assert result.summary == "Every checked requirement is met."
     out = capsys.readouterr().out
     assert "✔ C1  CI is on" in out
-    assert "\N{EN DASH} H4  Production deployed only by CI: a deploy made elsewhere" in out
+    assert "- H4  Production deployed only by CI: a deploy made elsewhere" in out
 
 
 def test_a_missed_requirement_ends_with_how_many(

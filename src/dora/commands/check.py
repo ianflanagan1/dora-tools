@@ -19,7 +19,7 @@ MARKS = {
     Status.MISSED: ("✘", YELLOW),
     Status.REVIEW: ("?", YELLOW),
     Status.UNCHECKED: ("?", GREY),
-    Status.OPTIONAL: ("\N{EN DASH}", GREY),
+    Status.OPTIONAL: ("-", GREY),
 }
 
 
@@ -32,7 +32,7 @@ Its settings are read from what's committed on its main branch, not from the clo
     ✔  met
     ✘  missed, with what was found
     ?  for a person to look at, or not checked, such as for want of a token's scope
-    \N{EN DASH}  optional, or can't be checked at all, and why
+    -  optional, or can't be checked at all, and why
 
 Settings are checked as they are now; habits in the pull requests merged and the production
 failures recorded since --since, 90 days ago unless given. It reads Bitbucket and Jira and
@@ -81,7 +81,7 @@ def check(
         for requirement in requirements:
             if requirement.check is None:
                 note = style(GREY, requirement.note)
-                print(f"\N{EN DASH} {requirement.id}  {requirement.title}: {note}")
+                print(f"- {requirement.id}  {requirement.title}: {note}")
                 continue
             result = checks.run(requirement, ctx)
             counted.append(result)

@@ -37,7 +37,7 @@ ianflanagan1/reop1, habits since 2026-07-18
 Settings
 ✔ C1  CI is on: Pipelines is on.
 ✔ C2  A production deployment environment: The environment production exists.
-– T3  A link type that reads "is caused by" (optional): No link type reads "is caused by"; causes can be recorded as web links instead.
+- T3  A link type that reads "is caused by" (optional): No link type reads "is caused by"; causes can be recorded as web links instead.
       The site has: Blocks, Cloners, Duplicate, Relates.
       → To record a cause as a link to the issue whose work introduced it, a Jira site admin adds it: …
 …
@@ -49,7 +49,7 @@ Habits
         jira weblink KAN-20 https://bitbucket.org/ianflanagan1/reop1/commits/<hash> "Caused by"
 
 Not checkable
-– H4  Production deployed only by CI: a deploy made elsewhere leaves no trace
+- H4  Production deployed only by CI: a deploy made elsewhere leaves no trace
 
 ⚠️ 2 of 17 requirements aren't met.
 ```
@@ -59,7 +59,7 @@ Not checkable
 | ✔ | met |
 | ✘ | missed, with what was found |
 | ? | for a person to look at, or not checked, such as for want of a token's scope |
-| – | optional and not met, or can't be checked at all, and why |
+| - | optional and not met, or can't be checked at all, and why |
 
 Under a miss, or something to look at, what was found is grey, and how to fix it follows `→`: the setting to change and where, or the exact command, such as the `jira weblink` that records a cause. Where what happened can't be changed, such as a past merge, it says what to do next time.
 
