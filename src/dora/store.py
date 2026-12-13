@@ -17,10 +17,11 @@ thing again changes nothing, so a sync can always be run again.
 import os
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import astuple
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal, final
 
+import msgspec
 from repo_tools.git_host_api import Commit, Deployment, PullRequest, Status
 
 from dora.project import Ref
@@ -99,60 +100,68 @@ def default_path() -> Path:
     return Path(base) / "dora" / "dora.sqlite"
 
 
+@final
 class Store:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
         self.db = sqlite3.connect(path)
-        self.db.execute("PRAGMA foreign_keys = ON")
-        self.db.executescript(SCHEMA)
+        _ = self.db.execute("PRAGMA foreign_keys = ON")
+        _ = self.db.executescript(SCHEMA)
 
     def close(self) -> None:
         self.db.close()
 
     def repo(self, ref: Ref) -> int:
         """The repository's id, adding it the first time."""
-        self.db.execute(
+        _ = self.db.execute(
             "INSERT OR IGNORE INTO repos (host, name) VALUES (?, ?)", (ref.domain, ref.name)
         )
-        row = self.db.execute(
+        cursor = self.db.execute(
             "SELECT id FROM repos WHERE host = ? AND name = ?", (ref.domain, ref.name)
-        ).fetchone()
-        return row[0]
+        )
+        (repo,) = msgspec.convert(cursor.fetchone(), type=tuple[int])
+        return repo
 
     # Syncs
 
     def last_synced(self, repo: int) -> datetime | None:
         """When the repository's last sync that finished started: what it read is complete."""
-        row = self.db.execute(
-            "SELECT max(started_at) FROM syncs WHERE repo_id = ? AND finished_at IS NOT NULL"
-            " AND error IS NULL",
+        cursor = self.db.execute(
+            """SELECT max(started_at) FROM syncs WHERE repo_id = ? AND finished_at IS NOT NULL
+            AND error IS NULL""",
             (repo,),
-        ).fetchone()
-        return _time(row[0])
+        )
+        (started_at,) = msgspec.convert(cursor.fetchone(), type=tuple[str | None])
+        return _time(started_at)
 
     def begin(self, repo: int, now: datetime) -> int:
         cursor = self.db.execute(
             "INSERT INTO syncs (repo_id, started_at) VALUES (?, ?)", (repo, _text(now))
         )
         self.db.commit()
+        if cursor.lastrowid is None:
+            raise AssertionError("An INSERT always gives the row it added.")
         return cursor.lastrowid
 
     def end(self, sync: int, now: datetime, error: str | None = None) -> None:
-        self.db.execute(
+        _ = self.db.execute(
             "UPDATE syncs SET finished_at = ?, error = ? WHERE rowid = ?", (_text(now), error, sync)
         )
         self.db.commit()
 
     # Deployments
 
-    def record_deployment(self, repo: int, deployment: Deployment) -> str | None:
+    def record_deployment(
+        self, repo: int, deployment: Deployment
+    ) -> Literal["new", "changed"] | None:
         """Records the deployment: "new" when it wasn't recorded, "changed" when its status or
         finish was, and None when it's recorded as it is."""
-        row = self.db.execute(
+        cursor = self.db.execute(
             "SELECT status, finished_at FROM deployments WHERE repo_id = ? AND id = ?",
             (repo, deployment.id),
-        ).fetchone()
+        )
+        found = msgspec.convert(cursor.fetchall(), type=list[tuple[str, str | None]])
         values = (
             deployment.environment,
             deployment.commit,
@@ -161,18 +170,18 @@ class Store:
             _text(deployment.finished_at),
             deployment.url,
         )
-        if row is None:
-            self.db.execute(
-                "INSERT INTO deployments (repo_id, id, environment, commit_sha, status,"
-                " started_at, finished_at, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        if not found:
+            _ = self.db.execute(
+                """INSERT INTO deployments (repo_id, id, environment, commit_sha, status,
+                started_at, finished_at, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (repo, deployment.id, *values),
             )
             return "new"
-        if row == (str(deployment.status), _text(deployment.finished_at)):
+        if found[0] == (str(deployment.status), _text(deployment.finished_at)):
             return None
-        self.db.execute(
-            "UPDATE deployments SET environment = ?, commit_sha = ?, status = ?, started_at = ?,"
-            " finished_at = ?, url = ? WHERE repo_id = ? AND id = ?",
+        _ = self.db.execute(
+            """UPDATE deployments SET environment = ?, commit_sha = ?, status = ?, started_at = ?,
+            finished_at = ?, url = ? WHERE repo_id = ? AND id = ?""",
             (*values, repo, deployment.id),
         )
         return "changed"
@@ -180,24 +189,26 @@ class Store:
     def unworked(self, repo: int) -> list[tuple[str, str, str]]:
         """The succeeded production deployments whose shipped commits aren't worked out yet, as
         (id, commit, finished_at), oldest first."""
-        return self.db.execute(
-            "SELECT id, commit_sha, finished_at FROM deployments WHERE repo_id = ? AND status = ?"
-            " AND shipped_from IS NULL AND first IS NULL ORDER BY finished_at, id",
+        cursor = self.db.execute(
+            """SELECT id, commit_sha, finished_at FROM deployments WHERE repo_id = ? AND status = ?
+            AND shipped_from IS NULL AND first IS NULL ORDER BY finished_at, id""",
             (repo, str(Status.SUCCEEDED)),
-        ).fetchall()
+        )
+        return msgspec.convert(cursor.fetchall(), type=list[tuple[str, str, str]])
 
     def previous(self, repo: int, finished_at: str, deployment: str) -> str | None:
         """The commit of the last succeeded production deployment that finished before
         finished_at, other than deployment, or None when there's none on record."""
-        row = self.db.execute(
-            "SELECT commit_sha FROM deployments WHERE repo_id = ? AND status = ? AND id != ?"
-            " AND finished_at < ? ORDER BY finished_at DESC, id DESC LIMIT 1",
+        cursor = self.db.execute(
+            """SELECT commit_sha FROM deployments WHERE repo_id = ? AND status = ? AND id != ?
+            AND finished_at < ? ORDER BY finished_at DESC, id DESC LIMIT 1""",
             (repo, str(Status.SUCCEEDED), deployment, finished_at),
-        ).fetchone()
-        return row[0] if row else None
+        )
+        found = msgspec.convert(cursor.fetchall(), type=list[tuple[str]])
+        return found[0][0] if found else None
 
     def mark_first(self, repo: int, deployment: str) -> None:
-        self.db.execute(
+        _ = self.db.execute(
             "UPDATE deployments SET first = 1 WHERE repo_id = ? AND id = ?", (repo, deployment)
         )
 
@@ -207,17 +218,18 @@ class Store:
         deployment: str,
         previous: str,
         commits: Iterable[Commit],
+        *,
         rollback: bool,
     ) -> None:
-        self.db.executemany(
-            "INSERT OR IGNORE INTO shipped (repo_id, deployment_id, sha, authored_at, summary,"
-            " merge) VALUES (?, ?, ?, ?, ?, ?)",
+        _ = self.db.executemany(
+            """INSERT OR IGNORE INTO shipped (repo_id, deployment_id, sha, authored_at, summary,
+            merge) VALUES (?, ?, ?, ?, ?, ?)""",
             [
                 (repo, deployment, c.sha, _text(c.authored_at), c.summary, int(c.merge))
                 for c in commits
             ],
         )
-        self.db.execute(
+        _ = self.db.execute(
             "UPDATE deployments SET shipped_from = ?, rollback = ? WHERE repo_id = ? AND id = ?",
             (previous, int(rollback), repo, deployment),
         )
@@ -226,29 +238,37 @@ class Store:
 
     def record_pull(self, repo: int, pull: PullRequest) -> bool:
         """Records the merged pull request; True when it wasn't recorded."""
-        values = astuple(pull)
         cursor = self.db.execute(
-            "INSERT OR IGNORE INTO pull_requests (repo_id, number, title, author, base,"
-            " opened_at, merged_at, merge_commit, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (repo, *values[:4], _text(pull.opened_at), _text(pull.merged_at), *values[6:]),
+            """INSERT OR IGNORE INTO pull_requests (repo_id, number, title, author, base,
+            opened_at, merged_at, merge_commit, url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                repo,
+                pull.number,
+                pull.title,
+                pull.author,
+                pull.base,
+                _text(pull.opened_at),
+                _text(pull.merged_at),
+                pull.merge_commit,
+                pull.url,
+            ),
         )
         return cursor.rowcount == 1
 
     def record_failures(self, repo: int, failures: list[Failure]) -> int:
         """Records the repository's failures as the tracker has them now, replacing what was
         recorded, and returns how many weren't recorded before."""
-        known = {
-            row[0] for row in self.db.execute("SELECT key FROM failures WHERE repo_id = ?", (repo,))
-        }
-        self.db.execute("DELETE FROM causes WHERE repo_id = ?", (repo,))
-        self.db.execute("DELETE FROM failures WHERE repo_id = ?", (repo,))
+        cursor = self.db.execute("SELECT key FROM failures WHERE repo_id = ?", (repo,))
+        known = {key for (key,) in msgspec.convert(cursor.fetchall(), type=list[tuple[str]])}
+        _ = self.db.execute("DELETE FROM causes WHERE repo_id = ?", (repo,))
+        _ = self.db.execute("DELETE FROM failures WHERE repo_id = ?", (repo,))
         for failure in failures:
-            self.db.execute(
-                "INSERT INTO failures (repo_id, key, summary, created_at, done)"
-                " VALUES (?, ?, ?, ?, ?)",
+            _ = self.db.execute(
+                """INSERT INTO failures (repo_id, key, summary, created_at, done)
+                VALUES (?, ?, ?, ?, ?)""",
                 (repo, failure.key, failure.summary, _text(failure.created_at), int(failure.done)),
             )
-            self.db.executemany(
+            _ = self.db.executemany(
                 "INSERT OR IGNORE INTO causes (repo_id, key, kind, target) VALUES (?, ?, ?, ?)",
                 [(repo, failure.key, c.kind, c.target) for c in failure.causes],
             )

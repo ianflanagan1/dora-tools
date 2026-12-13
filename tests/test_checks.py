@@ -342,7 +342,7 @@ def test_a_failure_recorded_after_its_fix_began_is_for_review(ctx, jira_fake, bi
 def test_jiras_creation_times_are_read_with_their_offset(ctx, jira_fake):
     jira_fake.failure("KAN-20", at(1))
     jira_fake.issues[0]["fields"]["created"] = "2026-07-02T23:01:22.862+0100"
-    assert [i["key"] for i in ctx.failures] == ["KAN-20"]
+    assert [i.key for i in ctx.failures] == ["KAN-20"]
 
 
 # The list

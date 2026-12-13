@@ -12,21 +12,25 @@ import platform
 import re
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sized
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
+from typing import Protocol, final
 
+import msgspec
 from cli_kit.outcome import Precondition, Problem
 from jira_tools import config as jira_config
 from jira_tools import session as jira_session
-from jira_tools.api import Jira
+from jira_tools.api import LinkType, User
+from jira_tools.json_values import at, text
 from repo_tools.bitbucket import api as bitbucket
 from repo_tools.git_host_api import GitHostApi
 
 from dora import tracker
 from dora.project import FILE, TRACKER, Project, Settings
+from dora.tracker import Issue
 
 KEY = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
 REUSE_AFTER = timedelta(days=14)
@@ -35,6 +39,44 @@ TOKENS = "https://id.atlassian.com/manage-profile/security/api-tokens"
 GITHUB = "https://github.com/ianflanagan1"
 TOOL_REPOSITORIES = {"bitbucket": "repo-tools", "jira": "jira-tools"}
 """The repository each command dora needs on the PATH comes from."""
+
+
+class BitbucketClient(Protocol):
+    """What the checks read through Bitbucket's API client, repo_tools' api.Bitbucket."""
+
+    def pipelines_enabled(self, repo: str, /) -> bool: ...
+
+    def pipelines(self, repo: str, /) -> Iterator[dict[str, object]]: ...
+
+    def environments(self, repo: str, /) -> list[dict[str, object]]: ...
+
+    def file(self, repo: str, revision: str, path: str, /) -> str | None: ...
+
+    def repository(self, repo: str, /) -> dict[str, object] | None: ...
+
+    def merged_pull_requests(
+        self, repo: str, since: str, base: str | None, /
+    ) -> Iterator[dict[str, object]]: ...
+
+    def commit(self, repo: str, revision: str, /) -> dict[str, object]: ...
+
+    def commits(self, repo: str, head: str, base: str, /) -> Iterator[dict[str, object]]: ...
+
+
+class JiraClient(Protocol):
+    """What the checks read through Jira's API client, jira_tools.api.Jira."""
+
+    def space_name(self, space: str, /) -> str | None: ...
+
+    def link_types(self) -> list[LinkType]: ...
+
+    def field_names(self) -> list[str]: ...
+
+    def myself(self) -> User: ...
+
+    def with_label(self, space: str, label: str, /) -> list[dict[str, object]]: ...
+
+    def web_links(self, key: str, /) -> list[dict[str, object]] | None: ...
 
 
 class Status(StrEnum):
@@ -48,6 +90,7 @@ class Status(StrEnum):
     """An optional requirement that isn't met."""
 
 
+@final
 @dataclass(frozen=True)
 class Result:
     status: Status
@@ -75,6 +118,27 @@ def optional(summary: str, *details: str, fix: list[str]) -> Result:
     return Result(Status.OPTIONAL, summary, details, tuple(fix))
 
 
+@final
+@dataclass(frozen=True)
+class Merge:
+    """A pull request merged, with what the checks read of its merge commit."""
+
+    number: int
+    title: str
+    source: str
+    """The branch it merged from."""
+    head: str
+    """The commit at the head of its source branch."""
+    destination: str
+    """The branch it merged into."""
+    opened_at: datetime
+    message: str
+    """Its merge commit's message."""
+    merged_at: datetime
+    """Its merge commit's date."""
+
+
+@final
 @dataclass
 class Context:
     """What the checks read, each fetched once, when a check first needs it. bitbucket_client
@@ -84,8 +148,8 @@ class Context:
     since: datetime
     git_host: GitHostApi
     """The git host the project is on."""
-    bitbucket_client: bitbucket.Bitbucket | None = None
-    jira_client: Jira | None = None
+    bitbucket_client: BitbucketClient | None = None
+    jira_client: JiraClient | None = None
 
     @property
     def settings(self) -> Settings:
@@ -94,7 +158,7 @@ class Context:
         return self.project.settings
 
     @cached_property
-    def bitbucket(self) -> bitbucket.Bitbucket:
+    def bitbucket(self) -> BitbucketClient:
         return self.bitbucket_client or bitbucket.connect()
 
     @property
@@ -109,32 +173,33 @@ class Context:
         return tracker.settings(self.project)
 
     @cached_property
-    def jira(self) -> Jira:
+    def jira(self) -> JiraClient:
         return self.jira_client or jira_session.connect(self.tracker)
 
     @cached_property
-    def merged(self) -> list[dict]:
-        """The pull requests merged since since, each with its merge commit under "commit"."""
+    def merged(self) -> list[Merge]:
+        """The pull requests merged since since, with their merge commits."""
         pulls = self.bitbucket.merged_pull_requests(self.project.repo, self.since.isoformat(), None)
-        found = []
+        found: list[Merge] = []
         for pull in pulls:
-            merge = (pull.get("merge_commit") or {}).get("hash")
+            merge = text(at(pull, "merge_commit", "hash"))
             if merge:
-                found.append({**pull, "commit": self.bitbucket.commit(self.project.repo, merge)})
+                found.append(_merge(pull, self.bitbucket.commit(self.project.repo, merge)))
         return found
 
     @cached_property
-    def failures(self) -> list[dict]:
+    def failures(self) -> list[Issue]:
         """The production failures recorded since since."""
-        issues = self.jira.with_label(self.tracker.space, self.settings.failure_label)
-        return [i for i in issues if _time(i["fields"]["created"]) >= self.since]
+        issues = tracker.issues(self.jira, self.tracker.space, self.settings.failure_label)
+        return [i for i in issues if i.created_at >= self.since]
 
-    def pulls_with(self, key: str) -> list[dict]:
+    def pulls_with(self, key: str) -> list[Merge]:
         """The merged pull requests that carry key: in their branch name, their title or their
         merge commit's message."""
         return [p for p in self.merged if key in KEY.findall(_carried(p))]
 
 
+@final
 @dataclass(frozen=True)
 class Requirement:
     id: str
@@ -172,7 +237,7 @@ def pipelines_on(ctx: Context) -> Result:
 
 def production_environment(ctx: Context) -> Result:
     wanted = ctx.settings.production
-    names = [e["name"] for e in ctx.bitbucket.environments(ctx.project.repo)]
+    names = [text(e.get("name")) for e in ctx.bitbucket.environments(ctx.project.repo)]
     if any(name.casefold() == wanted.casefold() for name in names):
         return met(f"The environment {wanted} exists.")
     fix = [f"A repository admin adds {wanted} in Repository settings → Pipelines → Deployments."]
@@ -189,13 +254,15 @@ def deployment_step(ctx: Context) -> Result:
     text = ctx.bitbucket.file(ctx.project.repo, branch, "bitbucket-pipelines.yml")
     fix = [
         f"Commit to {branch}'s bitbucket-pipelines.yml a step with `deployment: {wanted}` that"
-        " deploys production.",
+        + " deploys production.",
         f"Or, if production is deployed from another branch, set production_branch in {FILE}"
-        " to it.",
+        + " to it.",
     ]
     if text is None:
         return missed(f"No bitbucket-pipelines.yml on {branch}, or no branch {branch}.", fix=fix)
-    step = re.compile(rf"^\s*deployment:\s*['\"]?{re.escape(wanted)}['\"]?\s*$", re.I | re.M)
+    step = re.compile(
+        rf"^\s*deployment:\s*['\"]?{re.escape(wanted)}['\"]?\s*$", re.IGNORECASE | re.MULTILINE
+    )
     if step.search(text):
         return met(
             f"A step deploys to {wanted} in {branch}'s bitbucket-pipelines.yml.",
@@ -232,7 +299,7 @@ def team_document(ctx: Context) -> Result:
         f"No {doc} on {branch}.",
         fix=[
             f"Commit {doc} to {branch} for the team: how the metrics apply to your process and"
-            " what each person does (dora-tools' docs/requirements.md, R2).",
+            + " what each person does (dora-tools' docs/requirements.md, R2).",
             f"Or, if it's elsewhere, set doc in {FILE} to its path.",
         ],
     )
@@ -262,9 +329,9 @@ def causes_link_type(ctx: Context) -> Result:
         f"The site has: {', '.join(t.name for t in types)}.",
         fix=[
             "To record a cause as a link to the issue whose work introduced it, a Jira site admin"
-            " adds it: Settings → System → Issue linking → Add link type: name Causes, outward"
-            " causes, inward is caused by. dora-tools can add it through Jira's API, with a site"
-            " admin's consent."
+            + " adds it: Settings → System → Issue linking → Add link type: name Causes, outward"
+            + " causes, inward is caused by. dora-tools can add it through Jira's API, with a site"
+            + " admin's consent."
         ],
     )
 
@@ -275,12 +342,12 @@ def detected_field(ctx: Context) -> Result:
     return optional("No Detected field; it's for later.", fix=[])
 
 
-def tools_set_up(ctx: Context) -> Result:
+def tools_set_up(_ctx: Context) -> Result:
     if missing := [tool for tool in ("bitbucket", "jira") if shutil.which(tool) is None]:
         # dora has its own pinned copy of each tool's library, not a checkout to point at, so
         # it says where to clone one. Setup links the tool's commands onto the PATH, and says
         # so if they still won't run.
-        fix = []
+        fix: list[str] = []
         for tool in missing:
             name = TOOL_REPOSITORIES[tool]
             home = f"~/projects/cli/{name}"
@@ -296,17 +363,17 @@ def bitbucket_token(ctx: Context) -> Result:
     except Precondition as problem:
         return missed(problem.message, fix=list(problem.details))
     repo = ctx.project.repo
-    probes = {
+    probes: dict[str, Callable[[], object]] = {
         "read:repository:bitbucket": lambda: client.repository(repo),
         "read:pullrequest:bitbucket": lambda: next(
             iter(client.merged_pull_requests(repo, ctx.since.isoformat(), None)), None
         ),
         "read:pipeline:bitbucket": lambda: client.environments(repo),
     }
-    lacking = []
+    lacking: list[str] = []
     for scope, probe in probes.items():
         try:
-            probe()
+            _ = probe()
         except bitbucket.Forbidden:
             lacking.append(scope)
     if lacking:
@@ -329,7 +396,7 @@ def jira_token(ctx: Context) -> Result:
     return met(f"Signed in as {user.name}.")
 
 
-def daily_job(ctx: Context) -> Result:
+def daily_job(_ctx: Context) -> Result:
     crontab = subprocess.run(["crontab", "-l"], capture_output=True, text=True, check=False)
     if crontab.returncode == 0 and "dora sync" in crontab.stdout:
         return met("The crontab runs dora sync.")
@@ -337,7 +404,7 @@ def daily_job(ctx: Context) -> Result:
         "No daily job runs dora sync.",
         fix=[
             "Nothing to do yet: dora sync isn't built. Once it is, dora installs the daily job,"
-            " with your consent."
+            + " with your consent."
         ],
     )
 
@@ -348,18 +415,16 @@ def daily_job(ctx: Context) -> Result:
 def history_kept(ctx: Context) -> Result:
     production = ctx.production_branch
     named = set(ctx.settings.integration_branches)
-    targets = {p["destination"]["branch"]["name"] for p in ctx.merged}
+    targets = {p.destination for p in ctx.merged}
     # A branch other pull requests merge into, merged into production itself, gathers changes
     # on their way there, whatever it's called and whether or not it's named.
     detected = {
-        _source(p)
-        for p in ctx.merged
-        if p["destination"]["branch"]["name"] == production and _source(p) in targets
+        p.source for p in ctx.merged if p.destination == production and p.source in targets
     } - named
     integration = named | detected
     notes = [
         f"{branch} gathers changes on their way to {production}: name it in integration_branches"
-        f" in {FILE}."
+        + f" in {FILE}."
         for branch in sorted(detected)
     ]
     if not integration:
@@ -367,18 +432,14 @@ def history_kept(ctx: Context) -> Result:
             f"No branch gathers changes on their way to {production}.",
             f"If one does, name it in integration_branches in {FILE}.",
         )
-    gathered = [
-        p
-        for p in ctx.merged
-        if _source(p) in integration and p["destination"]["branch"]["name"] == production
-    ]
+    gathered = [p for p in ctx.merged if p.source in integration and p.destination == production]
     if not gathered:
         return met(f"No pull requests from {', '.join(sorted(integration))} merged since.", *notes)
-    lost = []
-    for pull in gathered:
-        head = pull["source"]["commit"]["hash"]
-        if next(iter(ctx.bitbucket.commits(ctx.project.repo, head, production)), None):
-            lost.append(f"#{pull['id']} {pull['title']}: {_source(pull)} into {production}")
+    lost = [
+        f"#{pull.number} {pull.title}: {pull.source} into {production}"
+        for pull in gathered
+        if next(ctx.bitbucket.commits(ctx.project.repo, pull.head, production), None)
+    ]
     if lost:
         return missed(
             f"{_count(lost, 'merge')} into {production} didn't keep the branch's commits.",
@@ -386,9 +447,9 @@ def history_kept(ctx: Context) -> Result:
             *notes,
             fix=[
                 f"Merge an integration branch into {production} with a merge commit, a rebase or a"
-                " fast forward, not a squash: a squash turns every change on it into one new"
-                " commit, so their lead times start at that merge. A merge can't be changed"
-                " afterwards."
+                + " fast forward, not a squash: a squash turns every change on it into one new"
+                + " commit, so their lead times start at that merge. A merge can't be changed"
+                + " afterwards."
             ],
         )
     return met(
@@ -399,21 +460,21 @@ def history_kept(ctx: Context) -> Result:
 def fixes_carry_the_key(ctx: Context) -> Result:
     if not ctx.failures:
         return met(f"No failures recorded since {ctx.since.date().isoformat()}.")
-    done = [i for i in ctx.failures if _done(i)]
-    lost = [i for i in done if not ctx.pulls_with(i["key"])]
+    done = [i for i in ctx.failures if i.done]
+    lost = [i for i in done if not ctx.pulls_with(i.key)]
     if lost:
         label = ctx.settings.failure_label
         return missed(
             f"{_count(lost, 'failure')} done with no merged pull request carrying the key.",
-            *(f"{i['key']} {i['fields']['summary']}" for i in lost),
+            *(f"{i.key} {i.summary}" for i in lost),
             fix=[
                 "A fix is found by the failure's key in its branch name, pull request title or"
-                " commit message. A fix without it can't be linked now, so its recovery time and"
-                " rework aren't counted. Next time, put the key in one of those; with jira-tools,"
-                " `jira start <key>` names the branch.",
+                + " commit message. A fix without it can't be linked now, so its recovery time and"
+                + " rework aren't counted. Next time, put the key in one of those; with jira-tools,"
+                + " `jira start <key>` names the branch.",
                 *(
-                    f"If {i['key']} wasn't a production failure: jira edit {i['key']} --unlabel"
-                    f" {label}"
+                    f"If {i.key} wasn't a production failure: jira edit {i.key} --unlabel"
+                    + f" {label}"
                     for i in lost
                 ),
             ],
@@ -423,21 +484,21 @@ def fixes_carry_the_key(ctx: Context) -> Result:
 
 
 def keys_not_reused(ctx: Context) -> Result:
-    suspects = []
+    suspects: list[str] = []
     for issue in ctx.failures:
-        times = sorted(_time(p["commit"]["date"]) for p in ctx.pulls_with(issue["key"]))
+        times = sorted(p.merged_at for p in ctx.pulls_with(issue.key))
         later = [t for t in times if t - times[0] > REUSE_AFTER]
         if later:
             days = (later[0] - times[0]).days
-            suspects.append(f"{issue['key']}: merged again {days} days after its first fix")
+            suspects.append(f"{issue.key}: merged again {days} days after its first fix")
     if suspects:
         return review(
             f"{_count(suspects, 'failure')} may have had its key reused.",
             *suspects,
             fix=[
                 "Look at those pull requests. If one was unrelated work, the failure's recovery"
-                " time runs to it; nothing can change that now. Next time, give new work its own"
-                " issue."
+                + " time runs to it; nothing can change that now. Next time, give new work its own"
+                + " issue."
             ],
         )
     return met("No failure's key was used long after its fix.")
@@ -450,33 +511,32 @@ def causes_recorded(ctx: Context) -> Result:
     linkable = any(t.inward.casefold() == "is caused by" for t in ctx.jira.link_types())
     fix = [
         "Find the commit that brought in the broken code, which `git blame` on the broken line in"
-        f" {ctx.production_branch} shows, or the pull request that merged it. Then record it:"
+        + f" {ctx.production_branch} shows, or the pull request that merged it. Then record it:"
     ]
     for issue in without:
-        key = issue["key"]
+        key = issue.key
         commit = f"https://bitbucket.org/{ctx.project.repo}/commits/<hash>"
         fix.append(f'jira weblink {key} {commit} "Caused by"')
         if linkable:
             fix.append(f'jira link {key} "is caused by" <key of the issue whose work it was>')
     fix.append(
         "If one wasn't a production failure, remove its label: "
-        + ", ".join(f"jira edit {i['key']} --unlabel {ctx.settings.failure_label}" for i in without)
+        + ", ".join(f"jira edit {i.key} --unlabel {ctx.settings.failure_label}" for i in without)
     )
     verb = "has" if len(without) == 1 else "have"
     return missed(
         f"{len(without)} of {_count(ctx.failures, 'failure')} {verb} no cause recorded.",
-        *(f"{i['key']} {i['fields']['summary']}" for i in without),
+        *(f"{i.key} {i.summary}" for i in without),
         fix=fix,
     )
 
 
 def labelled_on_discovery(ctx: Context) -> Result:
-    late = []
+    late: list[str] = []
     for issue in ctx.failures:
-        created = _time(issue["fields"]["created"])
-        opened = [_time(p["created_on"]) for p in ctx.pulls_with(issue["key"])]
-        if opened and min(opened) < created:
-            late.append(f"{issue['key']}: created after its fix's pull request opened")
+        opened = [p.opened_at for p in ctx.pulls_with(issue.key)]
+        if opened and min(opened) < issue.created_at:
+            late.append(f"{issue.key}: created after its fix's pull request opened")
     note = "A failure never labelled can't be detected."
     if late:
         return review(
@@ -485,7 +545,7 @@ def labelled_on_discovery(ctx: Context) -> Result:
             note,
             fix=[
                 "Jira can't change an issue's creation time, so their recovery times are short by"
-                " the gap. Next time, create the issue when the failure is found."
+                + " the gap. Next time, create the issue when the failure is found."
             ],
         )
     return met(f"None of {_count(ctx.failures, 'failure')} was recorded after its fix began.", note)
@@ -531,34 +591,36 @@ REQUIREMENTS: dict[str, list[Requirement]] = {
 
 def run(requirement: Requirement, ctx: Context) -> Result:
     """The requirement's result. A check that can't get what it needs, such as for want of a
-    token or a scope, is unchecked, saying why."""
+    token or a scope, is unchecked, saying why. A requirement nothing can check is never run."""
+    if requirement.check is None:
+        raise AssertionError(f"{requirement.id} has no check: {requirement.note}")
     try:
         return requirement.check(ctx)
     except Problem as problem:
         return Result(Status.UNCHECKED, problem.message, problem.details)
 
 
-def _source(pull: dict) -> str:
-    return pull["source"]["branch"]["name"]
+def _merge(pull: dict[str, object], commit: dict[str, object]) -> Merge:
+    """The merged pull request Bitbucket gives as pull, whose merge commit is commit."""
+    return Merge(
+        number=msgspec.convert(pull.get("id"), type=int),
+        title=text(pull.get("title")),
+        source=text(at(pull, "source", "branch", "name")),
+        head=text(at(pull, "source", "commit", "hash")),
+        destination=text(at(pull, "destination", "branch", "name")),
+        opened_at=datetime.fromisoformat(text(pull.get("created_on"))),
+        message=text(commit.get("message")),
+        merged_at=datetime.fromisoformat(text(commit.get("date"))),
+    )
 
 
-def _carried(pull: dict) -> str:
+def _carried(pull: Merge) -> str:
     """What a pull request carries a key in: its branch name, title and merge commit message."""
-    return " ".join([_source(pull), pull.get("title", ""), pull["commit"].get("message", "")])
+    return f"{pull.source} {pull.title} {pull.message}"
 
 
-def _done(issue: dict) -> bool:
-    return issue["fields"]["status"].get("statusCategory", {}).get("key") == "done"
-
-
-def _has_cause(ctx: Context, issue: dict) -> bool:
-    for link in issue["fields"].get("issuelinks", []):
-        if "inwardIssue" in link and link["type"]["inward"].casefold() == "is caused by":
-            return True
-    for web_link in ctx.jira.web_links(issue["key"]) or []:
-        if web_link.get("object", {}).get("title", "").casefold().startswith("caused by"):
-            return True
-    return False
+def _has_cause(ctx: Context, issue: Issue) -> bool:
+    return bool(issue.caused_by) or bool(tracker.web_causes(ctx.jira, issue.key))
 
 
 def _delete_token(service: str) -> str:
@@ -568,9 +630,5 @@ def _delete_token(service: str) -> str:
     return f"security delete-generic-password -s {service}"
 
 
-def _time(text: str) -> datetime:
-    return datetime.fromisoformat(text)
-
-
-def _count(items: list, noun: str) -> str:
+def _count(items: Sized, noun: str) -> str:
     return f"{len(items)} {noun}{'' if len(items) == 1 else 's'}"

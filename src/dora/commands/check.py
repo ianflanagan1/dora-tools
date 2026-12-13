@@ -19,7 +19,7 @@ MARKS = {
     Status.MISSED: ("✘", YELLOW),
     Status.REVIEW: ("?", YELLOW),
     Status.UNCHECKED: ("?", GREY),
-    Status.OPTIONAL: ("–", GREY),
+    Status.OPTIONAL: ("\N{EN DASH}", GREY),
 }
 
 
@@ -32,7 +32,7 @@ Its settings are read from what's committed on its main branch, not from the clo
     ✔  met
     ✘  missed, with what was found
     ?  for a person to look at, or not checked, such as for want of a token's scope
-    –  optional, or can't be checked at all, and why
+    \N{EN DASH}  optional, or can't be checked at all, and why
 
 Settings are checked as they are now; habits in the pull requests merged and the production
 failures recorded since --since, 90 days ago unless given. It reads Bitbucket and Jira and
@@ -80,7 +80,8 @@ def check(
         print(f"\n{style(BOLD, group)}")
         for requirement in requirements:
             if requirement.check is None:
-                print(f"– {requirement.id}  {requirement.title}: {style(GREY, requirement.note)}")
+                note = style(GREY, requirement.note)
+                print(f"\N{EN DASH} {requirement.id}  {requirement.title}: {note}")
                 continue
             result = checks.run(requirement, ctx)
             counted.append(result)
@@ -104,7 +105,7 @@ def check(
     if tally[Status.MISSED]:
         raise Precondition(
             f"{tally[Status.MISSED]} of {len(counted)} requirements aren't met"
-            f"{f'; {rest}' if rest else ''}.",
+            + f"{f'; {rest}' if rest else ''}.",
             "dora-tools' docs/requirements.md says what each needs.",
         )
     return NothingToDo(f"Every checked requirement is met{f'; {rest}' if rest else ''}.")

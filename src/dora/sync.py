@@ -14,6 +14,7 @@ out; nor is anything for a deployment that hasn't succeeded.
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import final
 
 from repo_tools.git_host_api import GitHostApi
 
@@ -27,6 +28,7 @@ LISTED_FOR = timedelta(days=14)
 """How long Bitbucket lists a deployment for."""
 
 
+@final
 @dataclass
 class Synced:
     """What a sync recorded that wasn't recorded before."""
@@ -58,6 +60,8 @@ def sync(
     """Syncs the project into store, as of now. failures are the project's production failures,
     as the tracker has them now. since overrides how far back it reads."""
     settings = project.settings
+    if settings is None:
+        raise AssertionError("A project is synced only once its settings are read.")
     repo = store.repo(project.ref)
     last = store.last_synced(repo)
     synced = Synced()
@@ -66,7 +70,7 @@ def sync(
     if last and now - last > LISTED_FOR:
         synced.warnings.append(
             f"The last sync was {(now - last).days} days ago: deployments from before"
-            f" {(now - LISTED_FOR).date().isoformat()} may no longer be listed, and are lost."
+            + f" {(now - LISTED_FOR).date().isoformat()} may no longer be listed, and are lost."
         )
 
     run = store.begin(repo, now)
@@ -77,6 +81,8 @@ def sync(
                     synced.deployments += 1
                 case "changed":
                     synced.updated += 1
+                case None:
+                    pass
         _work_out_shipped(store, repo, project.repo, git_host)
         for pull in git_host.merged_pull_requests(project.repo, since):
             synced.pulls += store.record_pull(repo, pull)

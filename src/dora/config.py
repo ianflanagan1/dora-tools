@@ -4,10 +4,11 @@ a repository's .config/ianf-dora.toml, which its team commits. config.example.to
 """
 
 import sys
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import final
 
+import msgspec
 from cli_kit.outcome import Precondition
 
 from dora import store
@@ -16,6 +17,7 @@ from dora import store
 CONFIG = Path(sys.prefix).parent / "config.toml"
 
 
+@final
 @dataclass(frozen=True)
 class Config:
     repos: tuple[str, ...] = ()
@@ -32,15 +34,18 @@ def load(path: Path | None = None) -> Config:
     """The settings in path, by default dora-tools' config.toml; the defaults without one."""
     path = path or CONFIG
     try:
-        settings = tomllib.loads(path.read_text())
+        settings = msgspec.toml.decode(path.read_text(), type=dict[str, object])
     except FileNotFoundError:
         return Config()
-    except tomllib.TOMLDecodeError as error:
+    except msgspec.DecodeError as error:
         raise Precondition(f"{path} isn't valid TOML.", str(error)) from None
     if unknown := settings.keys() - {"repos", "database"}:
         raise Precondition(f"Unknown setting {', '.join(sorted(unknown))} in {path}.")
-    repos = settings.get("repos", [])
-    if not isinstance(repos, list) or not all(isinstance(r, str) and r for r in repos):
+    try:
+        repos = msgspec.convert(settings.get("repos", []), type=list[str])
+    except msgspec.ValidationError:
+        repos = None
+    if repos is None or not all(repos):
         raise Precondition(f"repos in {path} must be a list of git-host/workspace/name.")
     database = settings.get("database")
     if database is not None and not (isinstance(database, str) and database):

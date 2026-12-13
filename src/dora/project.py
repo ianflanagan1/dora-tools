@@ -16,11 +16,13 @@ what's committed, and no clone is needed.
 """
 
 import subprocess
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
-from typing import assert_never
+from typing import Protocol, assert_never, final, override
 
+import msgspec
 import repo_settings
 from cli_kit.outcome import Precondition
 from jira_tools import config as jira_config
@@ -34,7 +36,15 @@ FILE = ".config/ianf-dora.toml"
 TRACKER = jira_config.FILE
 TEXT = ("production", "failure_label", "production_branch", "doc")
 LISTS = ("integration_branches",)
-GIT_HOSTS = {"bitbucket.org": Bitbucket}
+GIT_HOSTS: dict[str, Callable[[], GitHostApi]] = {"bitbucket.org": Bitbucket}
+
+
+class Repositories(Protocol):
+    """What a project's settings are read through: its git host, a GitHostApi."""
+
+    def main_branch(self, repo: str, /) -> str: ...
+
+    def file(self, repo: str, revision: str, path: str, /) -> str | None: ...
 
 
 class Version(IntEnum):
@@ -43,6 +53,7 @@ class Version(IntEnum):
     V1 = 1
 
 
+@final
 @dataclass(frozen=True)
 class Ref:
     """A repository on a git host."""
@@ -51,10 +62,12 @@ class Ref:
     name: str
     """workspace/name on Bitbucket; owner/name on GitHub."""
 
+    @override
     def __str__(self) -> str:
         return f"{self.domain}/{self.name}"
 
 
+@final
 @dataclass(frozen=True)
 class Settings:
     """The settings in ianf-dora.toml, with defaults for what it leaves out."""
@@ -67,6 +80,7 @@ class Settings:
     doc: str = "docs/dora-metrics.md"
 
 
+@final
 @dataclass(frozen=True)
 class Project:
     ref: Ref
@@ -139,7 +153,7 @@ def git_host(ref: Ref) -> GitHostApi:
     return GIT_HOSTS[ref.domain]()
 
 
-def load(ref: Ref, git_host: GitHostApi) -> Project:
+def load(ref: Ref, git_host: Repositories) -> Project:
     """The project ref names, with the settings committed on its main branch. A missing or wrong
     ianf-dora.toml is the project's problem, since that's one of the requirements."""
     files = HostedFiles(ref, git_host)
@@ -152,21 +166,24 @@ def load(ref: Ref, git_host: GitHostApi) -> Project:
     return Project(ref, main, settings, problem, _committed(files, TRACKER))
 
 
+@final
 class HostedFiles(RemoteFiles):
     """The repository ref names, read from its git host. The git host is asked for its main branch
     once."""
 
-    def __init__(self, ref: Ref, git_host: GitHostApi) -> None:
+    def __init__(self, ref: Ref, git_host: Repositories) -> None:
         self.name = str(ref)
         self._ref = ref
         self._git_host = git_host
         self._main: str | None = None
 
+    @override
     def default_branch(self) -> str:
         if self._main is None:
             self._main = self._git_host.main_branch(self._ref.name)
         return self._main
 
+    @override
     def file(self, revision: str, path: str) -> str | None:
         return self._git_host.file(self._ref.name, revision, path)
 
@@ -202,7 +219,7 @@ def read_settings(text: str | None, branch: str) -> tuple[Settings | None, tuple
             assert_never(read.version)
 
 
-def _settings(table: dict) -> tuple[Settings | None, tuple[str, ...]]:
+def _settings(table: Mapping[str, object]) -> tuple[Settings | None, tuple[str, ...]]:
     if unknown := table.keys() - {*TEXT, *LISTS}:
         return None, (f"Unknown setting {', '.join(sorted(unknown))} in {FILE}.",)
     if "production" not in table:
@@ -211,8 +228,7 @@ def _settings(table: dict) -> tuple[Settings | None, tuple[str, ...]]:
         return None, (f"{', '.join(wrong)} in {FILE} must be text.",)
     if wrong := sorted(k for k in LISTS if k in table and not _texts(table[k])):
         return None, (f"{', '.join(wrong)} in {FILE} must be a list of branch names.",)
-    lists = {k: tuple(table[k]) for k in LISTS if k in table}
-    return Settings(**{**table, **lists}), ()
+    return msgspec.convert(table, type=Settings), ()
 
 
 def _text(value: object) -> bool:
@@ -220,4 +236,8 @@ def _text(value: object) -> bool:
 
 
 def _texts(value: object) -> bool:
-    return isinstance(value, list) and all(_text(item) for item in value)
+    try:
+        items = msgspec.convert(value, type=list[str])
+    except msgspec.ValidationError:
+        return False
+    return all(items)
