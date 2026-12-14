@@ -262,7 +262,7 @@ dependencies = [
 [[package]]
 name = "repo-tools"
 version = "0.1.0"
-source = { git = "https://github.com/ianflanagan1/repo-tools?branch=main#7b065f0e32fe4905499d305a29814c89124f04fb" }
+source = { git = "https://github.com/ianflanagan1/repo-tools?branch=main#9e953c21a156a3b9b6108a112cbdb0c6de4cce7a" }
 dependencies = [
     { name = "cli-kit" },
     { name = "defusedxml" },
