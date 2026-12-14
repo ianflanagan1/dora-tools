@@ -17,7 +17,7 @@ wheels = [
 [[package]]
 name = "cli-kit"
 version = "0.2.1"
-source = { git = "https://github.com/ianflanagan1/cli-kit?branch=main#761417e16eca19d15e1ef5206971fdbf590e926a" }
+source = { git = "https://github.com/ianflanagan1/cli-kit?branch=main#b9ec1f7488288559388661562e029b58cc9b3cbc" }
 dependencies = [
     { name = "msgspec" },
 ]
@@ -81,7 +81,7 @@ wheels = [
 [[package]]
 name = "git-default-branch"
 version = "0.1.0"
-source = { git = "https://github.com/ianflanagan1/git-default-branch?branch=main#31b336ad7d6f60bbe634e4bd3c88dfbabc9ce548" }
+source = { git = "https://github.com/ianflanagan1/git-default-branch?branch=main#3406549df5fcf3453442e785adc3e7ae0f418778" }
 dependencies = [
     { name = "cli-kit" },
 ]
@@ -98,7 +98,7 @@ wheels = [
 [[package]]
 name = "jira-tools"
 version = "0.1.0"
-source = { git = "https://github.com/ianflanagan1/jira-tools?branch=main#8a266a0b4b4f33ac2d0b66e743561c3623d9949e" }
+source = { git = "https://github.com/ianflanagan1/jira-tools?branch=main#88bab0241d36730f9433b8388dbe05dac79b5c3f" }
 dependencies = [
     { name = "cli-kit" },
     { name = "msgspec" },
@@ -252,7 +252,7 @@ dependencies = [
 [[package]]
 name = "repo-settings"
 version = "0.1.0"
-source = { git = "https://github.com/ianflanagan1/repo-settings?branch=main#d274c2b4d7ffd9948e9b27c993bd32da05c2a48d" }
+source = { git = "https://github.com/ianflanagan1/repo-settings?branch=main#78b58b9715d3ba46ef893733791de7a28206f7d1" }
 dependencies = [
     { name = "git-default-branch" },
     { name = "msgspec" },
@@ -262,7 +262,7 @@ dependencies = [
 [[package]]
 name = "repo-tools"
 version = "0.1.0"
-source = { git = "https://github.com/ianflanagan1/repo-tools?branch=main#a3437d1deb1cce194f2f79a08f13a4d4d023aea8" }
+source = { git = "https://github.com/ianflanagan1/repo-tools?branch=main#7b065f0e32fe4905499d305a29814c89124f04fb" }
 dependencies = [
     { name = "cli-kit" },
     { name = "defusedxml" },
