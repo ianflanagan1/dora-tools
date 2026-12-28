@@ -9,6 +9,10 @@
       "last_modified": "2026-12-13T18:13:46Z",
       "resolved": "github:ianflanagan1/coupled/128d2a9802f3422dfe55b6740405a0b3e3cf3a06?lastModified=1797185626&narHash=sha256-MxL31l9j0u%2FPi08YQKCGMPFIBxyKn4nPEG9lDc%2BXNhQ%3D#coupled"
     },
+    "github:ianflanagan1/guardrail-integrity/v0.2.0#guardrail-integrity": {
+      "last_modified": "2026-12-28T14:20:23Z",
+      "resolved": "github:ianflanagan1/guardrail-integrity/e37c25c04676e09fe786ee8a06546604384efbf0?lastModified=1798467623&narHash=sha256-aoKCjPmem9QQRDkEOOVy9mBgw8vLBc%2B0w4nkx6MUgP0%3D#guardrail-integrity"
+    },
     "go-task@3.53.1": {
       "last_modified": "2026-10-28T22:04:29Z",
       "resolved": "github:NixOS/nixpkgs/e62746b0b472753ef019baceab6f1e2e52014980#go-task",

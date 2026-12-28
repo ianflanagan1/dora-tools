@@ -1,5 +1,5 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.18.4/.schema/devbox.schema.json",
-  "include": ["github:ianflanagan1/python-preset-ianf-strict-2/v0.1.5?dir=src/python_preset_ianf_strict_2"],
+  "include": ["github:ianflanagan1/python-preset-ianf-strict-2/v0.1.6?dir=src/python_preset_ianf_strict_2"],
   "packages": []
 }
