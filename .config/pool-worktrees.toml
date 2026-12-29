@@ -1,7 +1,7 @@
-# The agent worktree pool's settings for this repository:
-# see ~/projects/go/agent-worktrees/README.md.
+# The worktree pool's settings for this repository:
+# see ~/projects/go/pool-worktrees/README.md.
 
-# The task that must pass before task agent:land fast-forwards main: the
+# The task that must pass before task pool:land fast-forwards main: the
 # same one the pre-commit hook runs, here on the rebased tree. Land commits
 # what its fixers change after the rebase.
 land_verify = "pre-commit"

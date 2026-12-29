@@ -20,7 +20,7 @@ Run each as `devbox run -- task <name>`:
 | `analyze` | ruff, basedpyright (`typeCheckingMode: "all"`, so every parameter is annotated and nothing is `Any`), vulture at 100% confidence and `uv audit` |
 | `test:unit` | pytest, every test not marked `integration` |
 | `test:all` (alias `test`) | pytest, every test |
-| `pre-commit` | Refuses unless everything is staged, then `fix`, `lint`, `analyze`, `test:unit`, in that order, then `git add -A`; the hook and `task agent:land` run it |
+| `pre-commit` | Refuses unless everything is staged, then `fix`, `lint`, `analyze`, `test:unit`, in that order, then `git add -A`; the hook and `task pool:land` run it |
 | `check` | `fix:check`, `lint`, `analyze`, `test:all`; for CI, and changes nothing |
 
 ## Tools and layout
@@ -44,10 +44,10 @@ The tests run against `dora.memory_sites`: a Bitbucket and a Jira held in
 memory, which satisfy the Protocols `checks.py` and `tracker.py` read
 through. Only test code builds them.
 
-Parallel agent sessions each work in a slot of the agent worktree pool
-(`task agent:start`; see `~/projects/go/agent-worktrees/README.md`), configured by
-`.config/agent-worktrees.toml`. A slot is at `~/agent-worktrees/cli/dora-tools/slot-NN`, so a
+Parallel agent sessions each work in a slot of the worktree pool
+(`task pool:start`; see `~/projects/go/pool-worktrees/README.md`), configured by
+`.config/pool-worktrees.toml`. A slot is at `~/pool-worktrees/cli/dora-tools/slot-NN`, so a
 path to anything outside the repository must not be relative. Each slot builds
 its own `.venv` from `uv.lock`, and copies the main checkout's `config.toml`.
 
-@~/projects/go/agent-worktrees/AGENT.md
+@~/projects/go/pool-worktrees/AGENT.md

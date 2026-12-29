@@ -11,9 +11,9 @@ vars:
     sh: echo "$(.venv/bin/python -c 'import importlib.resources as r; print(r.files("python_preset_ianf_strict_2"))' 2>/dev/null || echo missing)/Taskfile.project.yml"
 
 includes:
-  # The agent worktree pool: task agent:start, agent:land, agent:status.
-  agent:
-    taskfile: ~/projects/go/agent-worktrees/Taskfile.agent.yml
+  # The worktree pool: task pool:start, pool:land, pool:status.
+  pool:
+    taskfile: ~/projects/go/pool-worktrees/Taskfile.pool.yml
     optional: true
 
 tasks:
@@ -21,11 +21,11 @@ tasks:
     desc: Use the committed git hooks, build .venv, create config.toml, link the commands onto your PATH, and let direnv load the devbox environment
     cmds:
       # The pre-commit hook runs task pre-commit. Git reads a relative hooks path from the
-      # top of the working tree, so each agent slot runs its own copy of .githooks.
+      # top of the working tree, so each pool slot runs its own copy of .githooks.
       - git config core.hooksPath .githooks
       - uv sync
       - task: config
-      # Only in the main checkout: in an agent slot it would point your commands at the slot.
+      # Only in the main checkout: in a pool slot it would point your commands at the slot.
       - if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]; then .venv/bin/python -m cli_kit.link .; fi
       # A new task process, so that it finds the preset uv sync has just installed.
       - task setup:preset
