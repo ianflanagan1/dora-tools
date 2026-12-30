@@ -44,10 +44,9 @@ The tests run against `dora.memory_sites`: a Bitbucket and a Jira held in
 memory, which satisfy the Protocols `checks.py` and `tracker.py` read
 through. Only test code builds them.
 
-Parallel agent sessions each work in a slot of the worktree pool
-(`task pool:start`; see `~/projects/go/pool-worktrees/README.md`), configured by
-`.config/pool-worktrees.toml`. A slot is at `~/pool-worktrees/cli/dora-tools/slot-NN`, so a
-path to anything outside the repository must not be relative. Each slot builds
-its own `.venv` from `uv.lock`, and copies the main checkout's `config.toml`.
+Parallel agent sessions each work in a pool worktree (see
+`~/projects/go/pool-worktrees/README.md`), so a path to anything outside the
+repository must not be relative. Each pool worktree builds its own `.venv` from
+`uv.lock`, and copies the main checkout's `config.toml`.
 
 @~/projects/go/pool-worktrees/AGENT.md

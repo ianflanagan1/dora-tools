@@ -8,12 +8,12 @@ land_verify = "pre-commit"
 
 # config.toml lists the repositories dora sync syncs and where it keeps what it
 # reads, and git ignores it. dora reads it from the checkout it runs from, so a
-# slot copies the main checkout's, and dora run from the slot reads the same
-# settings.
+# pool worktree copies the main checkout's, and dora run from the pool worktree
+# reads the same settings.
 copy = ["config.toml"]
 
-# Each watched lockfile's setup command, run in a slot when the lockfile
-# differs from the one the slot last ran it for. The slot builds its own
+# Each watched lockfile's setup command, run on acquire when the lockfile
+# differs from the one it last ran for. The pool worktree builds its own
 # .venv from uv.lock; it never shares the main checkout's.
 [[lockfiles]]
 path = "devbox.lock"
