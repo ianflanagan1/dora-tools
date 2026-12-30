@@ -22,3 +22,10 @@ run = "devbox install"
 [[lockfiles]]
 path = "uv.lock"
 run = "devbox run -- uv sync --locked"
+
+# Each lockfile whose command a land runs in the worktree it lands on, when the
+# land changed it. The installed command runs from the main worktree's .venv,
+# so a package out of step there breaks it.
+[[target_lockfiles]]
+path = "uv.lock"
+run = "devbox run -- uv sync --locked"
