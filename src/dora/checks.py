@@ -344,7 +344,7 @@ def detected_field(ctx: Context) -> Result:
 
 def tools_set_up(_ctx: Context) -> Result:
     if missing := [tool for tool in ("bitbucket", "jira") if shutil.which(tool) is None]:
-        # dora has its own pinned copy of each tool's library, not a checkout to point at, so
+        # dora has its own pinned copy of each tool's library, not a clone to point at, so
         # it says where to clone one. Setup links the tool's commands onto the PATH, and says
         # so if they still won't run.
         fix: list[str] = []

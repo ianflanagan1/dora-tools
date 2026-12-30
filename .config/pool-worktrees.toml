@@ -7,7 +7,7 @@
 land_verify = "pre-commit"
 
 # config.toml lists the repositories dora sync syncs and where it keeps what it
-# reads, and git ignores it. dora reads it from the checkout it runs from, so a
+# reads, and git ignores it. dora reads it from the worktree it runs from, so a
 # pool worktree copies the main worktree's, and dora run from the pool worktree
 # reads the same settings.
 copy = ["config.toml"]
