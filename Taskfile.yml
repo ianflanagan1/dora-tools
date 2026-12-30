@@ -18,18 +18,39 @@ includes:
 
 tasks:
   setup:
-    desc: Use the committed git hooks, build .venv, create config.toml, link the commands onto your PATH, and let direnv load the devbox environment
+    desc: Set up the main worktree, once after cloning (safe to re-run)
+    aliases: [setup:main-worktree]
+    cmds:
+      - task: setup:once-per-main-or-stack-worktree
+      - task: setup:once-per-clone
+
+  setup:stack-worktree:
+    desc: Set up a new stack worktree; stack-worktrees new runs it
+    preconditions:
+      - sh: test -n "$STACK_MAIN_WORKTREE"
+        msg: 'stack-worktrees new runs this, and says where the main worktree is'
+    cmds:
+      # Git ignores it, so the new worktree has none
+      - cp "$STACK_MAIN_WORKTREE/config.toml" config.toml
+      - task: setup:once-per-main-or-stack-worktree
+
+  setup:once-per-main-or-stack-worktree:
+    desc: What the main worktree and each stack worktree need of their own; part of setup and setup:stack-worktree
+    cmds:
+      - uv sync
+      - task: config
+      # A new task process, so that it finds the preset uv sync has just installed.
+      - task setup:preset
+
+  setup:once-per-clone:
+    desc: What every worktree of a clone shares; part of setup
     cmds:
       # The pre-commit hook runs task pre-commit. Git reads a relative hooks path from the
       # top of the working tree, so each pool worktree runs its own copy of .githooks.
       - git config core.hooksPath .githooks
-      - uv sync
-      - task: config
       # Only in the main worktree: in a pool worktree it would point your commands at the
       # pool worktree.
       - if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]; then .venv/bin/python -m cli_kit.link .; fi
-      # A new task process, so that it finds the preset uv sync has just installed.
-      - task setup:preset
 
   config:
     internal: true
