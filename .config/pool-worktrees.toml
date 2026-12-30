@@ -1,31 +1,22 @@
 # The worktree pool's settings for this repository:
 # see ~/projects/go/pool-worktrees/README.md.
 
-# The task that must pass before task pool:land fast-forwards main: the
-# same one the pre-commit hook runs, here on the rebased tree. Land commits
-# what its fixers change after the rebase.
-land_verify = "pre-commit"
-
 # config.toml lists the repositories dora sync syncs and where it keeps what it
 # reads, and git ignores it. dora reads it from the worktree it runs from, so a
 # pool worktree copies the main worktree's, and dora run from the pool worktree
 # reads the same settings.
 copy = ["config.toml"]
 
-# Each watched lockfile's setup command, run on every acquire, and by a land
-# that changes the lockfile. The pool worktree builds its own
-# .venv from uv.lock; it never shares the main worktree's.
-[[lockfiles]]
-path = "devbox.lock"
-run = "devbox install"
+# The lockfiles whose change makes a land run setup and dependencies, below.
+# Each worktree builds its own .venv from uv.lock; the installed command runs
+# from the main worktree's, so a package out of step there breaks it.
+lockfiles = ["devbox.lock", "uv.lock"]
 
-[[lockfiles]]
-path = "uv.lock"
-run = "devbox run -- uv sync --locked"
-
-# Each lockfile whose command a land runs in the worktree it lands on, when the
-# land changed it. The installed command runs from the main worktree's .venv,
-# so a package out of step there breaks it.
-[[target_lockfiles]]
-path = "uv.lock"
-run = "devbox run -- uv sync --locked"
+# What the pool runs here, and when; the tasks say what each does. land-verify
+# must pass before task pool:land fast-forwards the branch. setup runs in a
+# pool worktree on every acquire, and dependencies in the worktree landed on; a
+# land runs both when it changes one of lockfiles.
+[commands]
+land-verify = ["devbox", "run", "--", "task", "pre-commit"]
+setup = ["devbox", "run", "--", "task", "setup:pool-worktree"]
+dependencies = ["devbox", "run", "--", "task", "setup:dependencies"]

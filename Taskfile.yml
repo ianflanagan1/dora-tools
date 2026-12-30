@@ -34,10 +34,20 @@ tasks:
       - cp "$STACK_MAIN_WORKTREE/config.toml" config.toml
       - task: setup:once-per-main-or-stack-worktree
 
+  setup:pool-worktree:
+    desc: Set up a pool worktree; task pool:acquire runs it, and task pool:land when a watched lockfile changed
+    cmds:
+      - task: setup:dependencies
+
+  setup:dependencies:
+    desc: Install what uv.lock lists; part of every worktree's setup, and task pool:land runs it in the worktree it landed on
+    cmds:
+      - uv sync --locked
+
   setup:once-per-main-or-stack-worktree:
     desc: What the main worktree and each stack worktree need of their own; part of setup and setup:stack-worktree
     cmds:
-      - uv sync
+      - task: setup:dependencies
       - task: config
       # A new task process, so that it finds the preset uv sync has just installed.
       - task setup:preset

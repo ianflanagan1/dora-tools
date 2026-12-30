@@ -1,0 +1,9 @@
+#:schema https://raw.githubusercontent.com/ianflanagan1/stack-worktrees/main/schema/stack-worktrees.v3.json
+
+# This repository's stack worktrees, for stack-worktrees: see ~/projects/cli/stack-worktrees. They
+# have no hostname or containers.
+version = 3
+
+# Run in a new stack worktree, to set it up
+[commands]
+up = ["devbox", "run", "--", "task", "setup:stack-worktree"]
