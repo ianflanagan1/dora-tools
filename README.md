@@ -116,4 +116,4 @@ Before each commit the hook runs `task pre-commit`: it applies ruff's fixes and 
 
 Tests run the checks against a fake Bitbucket and Jira, in `src/dora/memory_sites.py`, which `tests/conftest.py` gives them as fixtures. Tests use `--import-mode=importlib`; share helpers through fixtures in `conftest.py`, not by importing it.
 
-To run parallel Claude Code sessions, each in its own worktree, start each with `task pool:start` from the repository root. That needs the pool-worktrees repository checked out at `~/projects/go/pool-worktrees`; the other tasks work without it. A pool worktree copies the main checkout's `config.toml`. `task setup` links the commands only in the main checkout, never in a pool worktree.
+To run parallel Claude Code sessions, each in its own worktree, start each with `task pool:start` from the repository root. That needs the pool-worktrees repository checked out at `~/projects/go/pool-worktrees`; the other tasks work without it. A pool worktree copies the main worktree's `config.toml`. `task setup` links the commands only in the main worktree, never in a pool worktree.
