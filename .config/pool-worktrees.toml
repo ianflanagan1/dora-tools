@@ -12,8 +12,8 @@ land_verify = "pre-commit"
 # reads the same settings.
 copy = ["config.toml"]
 
-# Each watched lockfile's setup command, run on acquire when the lockfile
-# differs from the one it last ran for. The pool worktree builds its own
+# Each watched lockfile's setup command, run on every acquire, and by a land
+# that changes the lockfile. The pool worktree builds its own
 # .venv from uv.lock; it never shares the main worktree's.
 [[lockfiles]]
 path = "devbox.lock"
