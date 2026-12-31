@@ -89,36 +89,51 @@ def test_a_clone_not_on_bitbucket_stops(clone: Path):
     assert "Bitbucket" in stopped.value.details[0]
 
 
-def test_the_settings_are_read_from_the_main_branch_with_defaults():
-    loaded = load('version = 1\nproduction = "prod"\n', TRACKER)
+DORA = """\
+version = 1
+production = "prod"
+failure_label = "outage"
+production_branch = "release"
+integration_branches = ["develop", "next"]
+doc = "docs/dora.md"
+"""
+
+
+def without(setting: str) -> str:
+    return "".join(f"{line}\n" for line in DORA.splitlines() if not line.startswith(f"{setting} ="))
+
+
+def test_the_settings_are_read_from_the_main_branch():
+    loaded = load(DORA, TRACKER)
     assert loaded.main_branch == "trunk"
-    assert loaded.settings == Settings(production="prod")
-    assert loaded.production_branch == "trunk"
-
-
-def test_a_production_branch_set_in_dora_overrides_the_main_branch():
-    loaded = load('version = 1\nproduction = "prod"\nproduction_branch = "release"\n', TRACKER)
+    assert loaded.settings == Settings(
+        production="prod",
+        failure_label="outage",
+        production_branch="release",
+        integration_branches=("develop", "next"),
+        doc="docs/dora.md",
+    )
     assert loaded.production_branch == "release"
 
 
-def test_reads_integration_branches_as_a_list():
-    loaded = load(
-        'version = 1\nproduction = "prod"\nintegration_branches = ["develop", "release"]\n', TRACKER
+@pytest.mark.parametrize("setting", [*project.TEXT, *project.LISTS])
+def test_a_setting_left_out_is_named(setting: str):
+    loaded = load(without(setting), TRACKER)
+    assert loaded.settings is None
+    assert loaded.problem == (
+        f".config/ianf-dora.toml doesn't set {setting}: every setting is required.",
     )
-    assert loaded.settings is not None
-    assert loaded.settings.integration_branches == ("develop", "release")
 
 
 @pytest.mark.parametrize(
     ("text", "problem"),
     [
         (None, "No .config/ianf-dora.toml on trunk"),
-        ('production = "prod"\n', "No version in .config/ianf-dora.toml"),
-        ('version = 2\nproduction = "prod"\n', "is version 2, which this tool doesn't read"),
-        ('version = 1\nproduction = "prod"\nprod = "x"\n', "Unknown setting prod"),
-        ('version = 1\nfailure_label = "x"\n', "doesn't set production"),
-        ("version = 1\nproduction = 1\n", "production in .config/ianf-dora.toml must be text"),
-        ('version = 1\nproduction = "p"\nintegration_branches = "develop"\n', "must be a list"),
+        (without("version"), "No version in .config/ianf-dora.toml"),
+        (DORA.replace("version = 1", "version = 2"), "is version 2, which this tool doesn't read"),
+        (DORA + 'prod = "x"\n', "Unknown setting prod"),
+        (DORA.replace('"prod"', "1"), "production in .config/ianf-dora.toml must be text"),
+        (DORA.replace('["develop", "next"]', '"develop"'), "must be a list"),
         ("version = \n", "isn't valid TOML"),
     ],
 )
@@ -130,8 +145,8 @@ def test_a_missing_or_wrong_dora_file_is_the_projects_problem(text: str | None, 
 
 def test_a_dora_file_committed_both_in_config_and_at_the_root_is_the_projects_problem():
     files = {
-        ".config/ianf-dora.toml": 'version = 1\nproduction = "prod"\n',
-        "ianf-dora.toml": 'version = 1\nproduction = "prod"\n',
+        ".config/ianf-dora.toml": DORA,
+        "ianf-dora.toml": DORA,
     }
     loaded = project.load(Ref("bitbucket.org", "team/app"), FakeGitHostApi(files))
     assert loaded.settings is None
@@ -139,14 +154,14 @@ def test_a_dora_file_committed_both_in_config_and_at_the_root_is_the_projects_pr
 
 
 def test_a_dora_file_committed_at_the_root_is_read():
-    files = {"ianf-dora.toml": 'version = 1\nproduction = "prod"\n'}
+    files = {"ianf-dora.toml": DORA}
     loaded = project.load(Ref("bitbucket.org", "team/app"), FakeGitHostApi(files))
-    assert loaded.settings == Settings(production="prod")
+    assert loaded.settings == load(DORA, TRACKER).settings
 
 
 def test_the_committed_tracker_file_is_kept_for_the_tracker_checks():
-    assert load('version = 1\nproduction = "prod"\n', TRACKER).tracker == TRACKER
-    assert load('version = 1\nproduction = "prod"\n', None).tracker is None
+    assert load(DORA, TRACKER).tracker == TRACKER
+    assert load(DORA, None).tracker is None
 
 
 def test_the_schema_has_the_settings_dora_reads():

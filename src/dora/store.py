@@ -14,7 +14,6 @@ thing again changes nothing, so a sync can always be run again.
     syncs          each sync of each repository, and whether it finished
 """
 
-import os
 import sqlite3
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -92,12 +91,6 @@ CREATE TABLE IF NOT EXISTS syncs (
     error TEXT
 );
 """
-
-
-def default_path() -> Path:
-    """$XDG_DATA_HOME/dora/dora.sqlite, or ~/.local/share/dora/dora.sqlite without it."""
-    base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-    return Path(base) / "dora" / "dora.sqlite"
 
 
 @final

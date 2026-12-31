@@ -65,7 +65,7 @@ def run(given: list[str], since: datetime | None = None) -> Done | NothingToDo:
             f"Name one, or list them as repos in {config.CONFIG}, as config.example.toml shows.",
         )
     refs = [project.resolve(name) for name in names]
-    store = Store(settings.database_path)
+    store = Store(settings.database)
     now = datetime.now(UTC)
     failed: list[str] = []
     try:
@@ -87,8 +87,8 @@ def run(given: list[str], since: datetime | None = None) -> Done | NothingToDo:
         count = sum(not line.startswith("  ") for line in failed)
         raise Failure(f"{count} of {len(refs)} didn't sync.", *failed)
     if not outcome.changes():
-        return NothingToDo(f"Already up to date, in {settings.database_path}.")
-    return Done("Synced.", str(settings.database_path))
+        return NothingToDo(f"Already up to date, in {settings.database}.")
+    return Done("Synced.", str(settings.database))
 
 
 def sync_one(store: Store, ref: project.Ref, now: datetime, since: datetime | None) -> Synced:

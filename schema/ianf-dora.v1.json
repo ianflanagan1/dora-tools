@@ -5,7 +5,7 @@
   "description": "What a repository counts as production, for dora-tools, which reads the copy committed on the git host's default branch. See R1 in dora-tools' docs/requirements.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "production"],
+  "required": ["version", "production", "failure_label", "production_branch", "integration_branches", "doc"],
   "properties": {
     "version": {
       "description": "The version of this file's format.",
@@ -19,25 +19,22 @@
     "failure_label": {
       "description": "The label that marks an issue as a production failure.",
       "type": "string",
-      "minLength": 1,
-      "default": "production-failure"
+      "minLength": 1
     },
     "production_branch": {
-      "description": "The branch production is deployed from. The repository's main branch if left out.",
+      "description": "The branch production is deployed from.",
       "type": "string",
       "minLength": 1
     },
     "integration_branches": {
-      "description": "Branches that gather changes on their way to production, such as develop.",
+      "description": "Branches that gather changes on their way to production, such as develop. [] for none.",
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
-      "default": []
+      "items": { "type": "string", "minLength": 1 }
     },
     "doc": {
       "description": "The team's document, from the repository's root (R2).",
       "type": "string",
-      "minLength": 1,
-      "default": "docs/dora-metrics.md"
+      "minLength": 1
     }
   }
 }

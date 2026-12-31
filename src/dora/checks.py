@@ -278,8 +278,10 @@ def dora_table(ctx: Context) -> Result:
         return missed(
             *ctx.project.problem,
             fix=[
-                f"Commit to {ctx.project.main_branch} a {FILE} with at least:",
-                'version = 1, production = "<your production deployment environment>"',
+                f"Commit to {ctx.project.main_branch} a {FILE}:",
+                'version = 1, production = "<your production deployment environment>",',
+                'failure_label = "production-failure", production_branch = "<its branch>",',
+                'integration_branches = [], doc = "docs/dora-metrics.md"',
                 "dora-tools' docs/requirements.md, under R1, lists every setting.",
             ],
         )

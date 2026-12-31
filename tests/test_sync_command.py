@@ -34,9 +34,12 @@ def synced(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Synced]
 
 
 def test_with_no_repositories_named_or_configured_it_says_where_to_list_them(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
-    monkeypatch.setattr(config, "load", config.Config)
+    def load() -> config.Config:
+        return config.Config((), tmp_path / "d.sqlite")
+
+    monkeypatch.setattr(config, "load", load)
     with pytest.raises(Precondition, match="No repositories to sync"):
         _ = command.run([])
 

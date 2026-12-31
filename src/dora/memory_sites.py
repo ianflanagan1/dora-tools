@@ -12,6 +12,17 @@ from cli_kit.outcome import Precondition
 from jira_tools.api import LinkType, User
 from repo_tools.bitbucket import api as bitbucket
 
+from dora.project import Settings
+
+SETTINGS = Settings(
+    production="production",
+    failure_label="production-failure",
+    production_branch="main",
+    integration_branches=(),
+    doc="docs/dora-metrics.md",
+)
+"""A project's settings, for a test to change with dataclasses.replace."""
+
 
 @final
 class FakeBitbucket:

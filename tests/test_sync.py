@@ -9,13 +9,14 @@ import msgspec
 import pytest
 from repo_tools.git_host_api import Commit, Deployment, GitHostApi, PullRequest, Status
 
-from dora.project import Project, Ref, Settings
+from dora.memory_sites import SETTINGS
+from dora.project import Project, Ref
 from dora.store import Store
 from dora.sync import sync
 from dora.tracker import Cause, Failure
 
 NOW = datetime(2026, 10, 1, 12, tzinfo=UTC)
-PROJECT = Project(Ref("bitbucket.org", "team/app"), "main", Settings("production"))
+PROJECT = Project(Ref("bitbucket.org", "team/app"), "main", SETTINGS)
 
 
 def ago(days: float) -> datetime:
@@ -243,7 +244,7 @@ def test_records_failures_with_their_causes_as_the_tracker_has_them_now(
 
 def test_repositories_are_kept_apart_in_one_file(store: Store, git_host: FakeGitHostApi):
     git_host.deploy(1, "c2", 3)
-    other = Project(Ref("bitbucket.org", "team/other"), "main", Settings("production"))
+    other = Project(Ref("bitbucket.org", "team/other"), "main", SETTINGS)
     _ = sync(store, PROJECT, git_host, [], NOW)
     _ = sync(store, other, git_host, [], NOW)
     assert rows(

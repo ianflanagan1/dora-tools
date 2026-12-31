@@ -12,7 +12,7 @@ from repo_settings import Invalid
 
 from dora import checks
 from dora.checks import Context, Result, Status
-from dora.memory_sites import FakeBitbucket, FakeJira
+from dora.memory_sites import SETTINGS, FakeBitbucket, FakeJira
 from dora.project import Settings
 
 SINCE = datetime(2026, 7, 1, tzinfo=UTC)  # as the ctx fixture's
@@ -72,9 +72,8 @@ def test_a_missing_environment_says_where_to_add_it_or_which_to_name(
     assert "set production in .config/ianf-dora.toml to one of: Test, Live" in result.fix[1]
 
 
-def test_production_deploys_from_the_repos_main_branch_unless_set(ctx: Context):
-    assert ctx.production_branch == "main"
-    with_settings(ctx, Settings("production", production_branch="release"))
+def test_production_deploys_from_the_branch_the_settings_name(ctx: Context):
+    with_settings(ctx, replace(SETTINGS, production_branch="release"))
     assert ctx.production_branch == "release"
 
 
@@ -104,8 +103,8 @@ def test_a_project_without_dora_settings_misses_r1_and_leaves_what_needs_it_unch
     )
     result = checks.dora_table(ctx)
     assert result.summary == "No .config/ianf-dora.toml on main."
-    assert result.fix[0] == "Commit to main a .config/ianf-dora.toml with at least:"
-    assert 'version = 1, production = "<your production deployment environment>"' in result.fix
+    assert result.fix[0] == "Commit to main a .config/ianf-dora.toml:"
+    assert 'version = 1, production = "<your production deployment environment>",' in result.fix
     requirement = checks.Requirement("C2", "", checks.production_environment)
     unchecked = checks.run(requirement, ctx)
     assert unchecked.status == Status.UNCHECKED
@@ -231,7 +230,7 @@ def test_without_integration_branches_any_merge_strategy_is_fine(
 def test_an_integration_branch_merged_keeping_its_commits_is_met(
     ctx: Context, bitbucket_fake: FakeBitbucket
 ):
-    with_settings(ctx, Settings("production", integration_branches=("develop",)))
+    with_settings(ctx, replace(SETTINGS, integration_branches=("develop",)))
     bitbucket_fake.merge(1, "develop", "main", parents=2, opened=at(1), merged=at(2))
     bitbucket_fake.merge(
         2, "develop", "main", parents=1, opened=at(3), merged=at(4)
@@ -242,7 +241,7 @@ def test_an_integration_branch_merged_keeping_its_commits_is_met(
 def test_an_integration_branch_squashed_into_production_is_missed(
     ctx: Context, bitbucket_fake: FakeBitbucket
 ):
-    with_settings(ctx, Settings("production", integration_branches=("develop",)))
+    with_settings(ctx, replace(SETTINGS, integration_branches=("develop",)))
     bitbucket_fake.merge(1, "develop", "main", squashed=True, opened=at(1), merged=at(2))
     bitbucket_fake.merge(2, "feature/x", "develop", squashed=True, opened=at(1), merged=at(1.5))
     result = checks.history_kept(ctx)

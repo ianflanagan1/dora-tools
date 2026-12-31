@@ -1,14 +1,15 @@
 """A repository measured: which one, its git host, and what it says about itself in the
 .config/ianf-dora.toml committed on its main branch, as docs/requirements.md (R1) describes it.
 
-    version = 1                              # needed: the version of the file's format
-    production = "production"                # needed: the production deployment environment
+    version = 1                              # the version of the file's format
+    production = "production"                # the production deployment environment
     failure_label = "production-failure"     # the label marking a production failure
-    production_branch = "main"               # what production is deployed from; the repo's
-                                             # main branch unless set
+    production_branch = "main"               # what production is deployed from
     integration_branches = ["develop"]       # branches that gather changes on their way to
-                                             # production; none unless set
+                                             # production; [] for none
     doc = "docs/dora-metrics.md"             # the team's document (R2)
+
+Every setting is required, so the file shows all that applies.
 
 A repository is named by its git host's domain and its name, bitbucket.org/workspace/name, or
 found from a clone's origin. Its settings are read from the git host, not a clone, so they're
@@ -70,14 +71,13 @@ class Ref:
 @final
 @dataclass(frozen=True)
 class Settings:
-    """The settings in ianf-dora.toml, with defaults for what it leaves out."""
+    """The settings in ianf-dora.toml."""
 
     production: str
-    failure_label: str = "production-failure"
-    production_branch: str | None = None
-    """None for the repository's main branch."""
-    integration_branches: tuple[str, ...] = ()
-    doc: str = "docs/dora-metrics.md"
+    failure_label: str
+    production_branch: str
+    integration_branches: tuple[str, ...]
+    doc: str
 
 
 @final
@@ -99,7 +99,7 @@ class Project:
 
     @property
     def production_branch(self) -> str:
-        if self.settings and self.settings.production_branch:
+        if self.settings:
             return self.settings.production_branch
         return self.main_branch
 
@@ -222,11 +222,11 @@ def read_settings(text: str | None, branch: str) -> tuple[Settings | None, tuple
 def _settings(table: Mapping[str, object]) -> tuple[Settings | None, tuple[str, ...]]:
     if unknown := table.keys() - {*TEXT, *LISTS}:
         return None, (f"Unknown setting {', '.join(sorted(unknown))} in {FILE}.",)
-    if "production" not in table:
-        return None, (f"{FILE} doesn't set production, the production deployment environment.",)
-    if wrong := sorted(k for k in TEXT if k in table and not _text(table[k])):
+    if missing := [key for key in (*TEXT, *LISTS) if key not in table]:
+        return None, (f"{FILE} doesn't set {', '.join(missing)}: every setting is required.",)
+    if wrong := sorted(k for k in TEXT if not _text(table[k])):
         return None, (f"{', '.join(wrong)} in {FILE} must be text.",)
-    if wrong := sorted(k for k in LISTS if k in table and not _texts(table[k])):
+    if wrong := sorted(k for k in LISTS if not _texts(table[k])):
         return None, (f"{', '.join(wrong)} in {FILE} must be a list of branch names.",)
     return msgspec.convert(table, type=Settings), ()
 
