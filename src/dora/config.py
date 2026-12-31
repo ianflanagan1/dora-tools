@@ -14,6 +14,7 @@ from cli_kit.outcome import Precondition
 
 # The project root: .venv's parent, as `uv sync` builds it there.
 CONFIG = Path(sys.prefix).parent / "config.toml"
+SETTINGS = ("repositories-synced-by-default", "database-file")
 _EXAMPLE = "config.example.toml shows every setting."
 
 
@@ -35,17 +36,19 @@ def load(path: Path | None = None) -> Config:
         raise Precondition(f"No {path}.", "Copy config.example.toml there and edit it.") from None
     except msgspec.DecodeError as error:
         raise Precondition(f"{path} isn't valid TOML.", str(error)) from None
-    if unknown := settings.keys() - {"repos", "database"}:
+    if unknown := settings.keys() - {*SETTINGS}:
         raise Precondition(f"Unknown setting {', '.join(sorted(unknown))} in {path}.")
-    if missing := [name for name in ("repos", "database") if name not in settings]:
+    if missing := [name for name in SETTINGS if name not in settings]:
         raise Precondition(f"No {' or '.join(missing)} set in {path}.", _EXAMPLE)
     try:
-        repos = msgspec.convert(settings["repos"], type=list[str])
+        repos = msgspec.convert(settings["repositories-synced-by-default"], type=list[str])
     except msgspec.ValidationError:
         repos = None
     if repos is None or not all(repos):
-        raise Precondition(f"repos in {path} must be a list of git-host/workspace/name.")
-    database = settings["database"]
+        raise Precondition(
+            f"repositories-synced-by-default in {path} must be a list of git-host/workspace/name."
+        )
+    database = settings["database-file"]
     if not isinstance(database, str) or not database:
-        raise Precondition(f"database in {path} must be a path.")
+        raise Precondition(f"database-file in {path} must be a path.")
     return Config(tuple(repos), Path(database).expanduser())

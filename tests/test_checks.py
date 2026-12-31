@@ -69,7 +69,8 @@ def test_a_missing_environment_says_where_to_add_it_or_which_to_name(
     result = checks.production_environment(ctx)
     assert (result.status, result.details) == (Status.MISSED, ("It has: Test, Live.",))
     assert "Repository settings → Pipelines → Deployments" in result.fix[0]
-    assert "set production in .config/ianf-dora.toml to one of: Test, Live" in result.fix[1]
+    assert "set production-deployment-environment in" in result.fix[1]
+    assert "to one of: Test, Live" in result.fix[1]
 
 
 def test_production_deploys_from_the_branch_the_settings_name(ctx: Context):
@@ -94,7 +95,7 @@ def test_a_production_branch_without_a_pipeline_is_missed(
     bitbucket_fake.files.clear()
     result = checks.deployment_step(ctx)
     assert "No bitbucket-pipelines.yml on main" in result.summary
-    assert "set production_branch in .config/ianf-dora.toml" in result.fix[1]
+    assert "set production-deploys-from-branch in .config/ianf-dora.toml" in result.fix[1]
 
 
 def test_a_project_without_dora_settings_misses_r1_and_leaves_what_needs_it_unchecked(ctx: Context):
@@ -104,7 +105,7 @@ def test_a_project_without_dora_settings_misses_r1_and_leaves_what_needs_it_unch
     result = checks.dora_table(ctx)
     assert result.summary == "No .config/ianf-dora.toml on main."
     assert result.fix[0] == "Commit to main a .config/ianf-dora.toml:"
-    assert 'version = 1, production = "<your production deployment environment>",' in result.fix
+    assert 'production-deployment-environment = "<its name on your git host>"' in result.fix
     requirement = checks.Requirement("C2", "", checks.production_environment)
     unchecked = checks.run(requirement, ctx)
     assert unchecked.status == Status.UNCHECKED
@@ -113,7 +114,10 @@ def test_a_project_without_dora_settings_misses_r1_and_leaves_what_needs_it_unch
 
 def test_the_dora_table_is_shown_as_toml_writes_it(ctx: Context):
     result = checks.dora_table(ctx)
-    assert result.summary == 'production = "production", failure_label = "production-failure".'
+    assert result.summary == (
+        'production-deployment-environment = "production",'
+        + ' production-failure-issue-label = "production-failure".'
+    )
     assert result.details == (
         "Production deploys from main; changes reach it through no integration branch.",
     )
@@ -268,7 +272,10 @@ def test_a_detected_integration_branch_kept_is_met_and_suggests_naming_it(
     bitbucket_fake.merge(2, "develop", "main", parents=2, opened=at(3), merged=at(4))
     result = checks.history_kept(ctx)
     assert result.status == Status.MET
-    assert "name it in integration_branches in .config/ianf-dora.toml" in result.details[0]
+    assert (
+        "name it in branches-gathering-changes-before-production in .config/ianf-dora.toml"
+        in result.details[0]
+    )
 
 
 def test_a_feature_branch_squashed_into_production_is_fine(

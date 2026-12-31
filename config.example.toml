@@ -2,9 +2,9 @@
 # and edit it. Every setting is required. What a repository counts as
 # production is its team's, in its own committed .config/ianf-dora.toml, not here.
 
-# The repositories `dora sync` syncs when given none, as git-host/workspace/name.
-repos = ["bitbucket.org/your-workspace/your-repo"]
+# Each as git-host/workspace/name.
+repositories-synced-by-default = ["bitbucket.org/your-workspace/your-repo"]
 
-# Where `dora sync` keeps what it reads. Back it up: Bitbucket lists deployments for only 14
+# Back it up: Bitbucket lists deployments for only 14
 # days, so what's here can't all be read again.
-database = "~/.local/share/dora/dora.sqlite"
+database-file = "~/.local/share/dora/dora.sqlite"

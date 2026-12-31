@@ -55,12 +55,12 @@ labels = []
 stages = {}
 """
 DORA = """\
-version = 1
-production = "production"
-failure_label = "production-failure"
-production_branch = "main"
-integration_branches = []
-doc = "docs/dora-metrics.md"
+version = 2
+production-deployment-environment = "production"
+production-failure-issue-label = "production-failure"
+production-deploys-from-branch = "main"
+branches-gathering-changes-before-production = []
+team-metrics-document = "docs/dora-metrics.md"
 """
 
 

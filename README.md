@@ -21,7 +21,7 @@ bitbucket.org/ianflanagan1/reop1: 1 new deployment, 1 merged pull request
 
 - **Safe to run again.** Each sync reads back two weeks before the last one that finished, so deployments still running last time, and anything missed, are caught up; what's already recorded is left as it is. The first sync reads back 90 days, or to `--since`.
 - **Run it daily.** Bitbucket lists a deployment for only 14 days, so a longer gap may lose some for good; the sync warns when the gap since the last one was longer.
-- **Reads only.** It never writes to the git host or tracker. It writes only to the SQLite file: the one `database` in `config.toml` names. Back the file up: its older deployments can't be read again.
+- **Reads only.** It never writes to the git host or tracker. It writes only to the SQLite file: the one `database-file` in `config.toml` names. Back the file up: its older deployments can't be read again.
 - **One file for every repository**, each row keyed by its repository, so a team's repositories can be combined in a query.
 - **What a deployment shipped** is worked out as the commits in its commit and not in the previous production deployment's. Deploying an older commit than production had is recorded as a rollback.
 - A repository that can't be synced, such as one with no `.config/ianf-dora.toml`, is reported, and the others are still synced; it ends ❌ naming it.
@@ -84,8 +84,8 @@ Setup also copies `config.example.toml` to `config.toml`, if there's none. It's 
 
 | Setting | Default | What for |
 |---|---|---|
-| `repos` | none | the repositories `dora sync` syncs when given none, as `git-host/workspace/name` |
-| `database` | `~/.local/share/dora/dora.sqlite` | where `dora sync` keeps what it reads |
+| `repositories-synced-by-default` | none | the repositories `dora sync` syncs when given none, as `git-host/workspace/name` |
+| `database-file` | `~/.local/share/dora/dora.sqlite` | where `dora sync` keeps what it reads |
 
 The Bitbucket and Jira tokens are repo-tools' and jira-tools': the first command that needs one says how to store it. To sync daily, add one line to your crontab with `crontab -e`, such as `0 9 * * * ~/.local/bin/dora sync >> ~/.local/share/dora/sync.log 2>&1`; a run missed while the machine was off is caught up by the next. dora can install that line for you, once you've agreed to it (**M4**).
 

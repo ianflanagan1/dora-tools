@@ -1,15 +1,15 @@
 """A repository measured: which one, its git host, and what it says about itself in the
 .config/ianf-dora.toml committed on its main branch, as docs/requirements.md (R1) describes it.
 
-    version = 1                              # the version of the file's format
-    production = "production"                # the production deployment environment
-    failure_label = "production-failure"     # the label marking a production failure
-    production_branch = "main"               # what production is deployed from
-    integration_branches = ["develop"]       # branches that gather changes on their way to
-                                             # production; [] for none
-    doc = "docs/dora-metrics.md"             # the team's document (R2)
+    version = 2
+    production-deployment-environment = "production"
+    production-failure-issue-label = "production-failure"
+    production-deploys-from-branch = "main"
+    branches-gathering-changes-before-production = ["develop"]
+    team-metrics-document = "docs/dora-metrics.md"
 
-Every setting is required, so the file shows all that applies.
+Every setting is required, so the file shows all that applies. Version 1, whose names were shorter,
+is still read until every repository's git host has version 2.
 
 A repository is named by its git host's domain and its name, bitbucket.org/workspace/name, or
 found from a clone's origin. Its settings are read from the git host, not a clone, so they're
@@ -35,8 +35,21 @@ from repo_tools.git_host_api import GitHostApi
 
 FILE = ".config/ianf-dora.toml"
 TRACKER = jira_config.FILE
-TEXT = ("production", "failure_label", "production_branch", "doc")
-LISTS = ("integration_branches",)
+TEXT = (
+    "production-deployment-environment",
+    "production-failure-issue-label",
+    "production-deploys-from-branch",
+    "team-metrics-document",
+)
+LISTS = ("branches-gathering-changes-before-production",)
+_V1_NAMES = {
+    "production": "production-deployment-environment",
+    "failure_label": "production-failure-issue-label",
+    "production_branch": "production-deploys-from-branch",
+    "integration_branches": "branches-gathering-changes-before-production",
+    "doc": "team-metrics-document",
+}
+"""Each setting's name in version 2, by its name in version 1."""
 GIT_HOSTS: dict[str, Callable[[], GitHostApi]] = {"bitbucket.org": Bitbucket}
 
 
@@ -52,6 +65,7 @@ class Version(IntEnum):
     """The versions of ianf-dora.toml's format dora-tools reads."""
 
     V1 = 1
+    V2 = 2
 
 
 @final
@@ -214,21 +228,37 @@ def read_settings(text: str | None, branch: str) -> tuple[Settings | None, tuple
         return None, (read.message, *read.details)
     match read.version:
         case Version.V1:
-            return _settings(read.table)
+            return _settings(read.table, _V1_NAMES)
+        case Version.V2:
+            return _settings(read.table, {name: name for name in (*TEXT, *LISTS)})
         case _:
             assert_never(read.version)
 
 
-def _settings(table: Mapping[str, object]) -> tuple[Settings | None, tuple[str, ...]]:
-    if unknown := table.keys() - {*TEXT, *LISTS}:
+def _settings(
+    table: Mapping[str, object], names: Mapping[str, str]
+) -> tuple[Settings | None, tuple[str, ...]]:
+    """The settings in table, or None and what's wrong with them, by the names the file has. names
+    gives each setting's name in version 2, by its name in the file's version."""
+    texts = [name for name, current in names.items() if current in TEXT]
+    lists = [name for name, current in names.items() if current in LISTS]
+    if unknown := table.keys() - names.keys():
         return None, (f"Unknown setting {', '.join(sorted(unknown))} in {FILE}.",)
-    if missing := [key for key in (*TEXT, *LISTS) if key not in table]:
+    if missing := [name for name in names if name not in table]:
         return None, (f"{FILE} doesn't set {', '.join(missing)}: every setting is required.",)
-    if wrong := sorted(k for k in TEXT if not _text(table[k])):
+    if wrong := sorted(name for name in texts if not _text(table[name])):
         return None, (f"{', '.join(wrong)} in {FILE} must be text.",)
-    if wrong := sorted(k for k in LISTS if not _texts(table[k])):
+    if wrong := sorted(name for name in lists if not _texts(table[name])):
         return None, (f"{', '.join(wrong)} in {FILE} must be a list of branch names.",)
-    return msgspec.convert(table, type=Settings), ()
+    current = {names[name]: value for name, value in table.items()}
+    settings = {
+        "production": current["production-deployment-environment"],
+        "failure_label": current["production-failure-issue-label"],
+        "production_branch": current["production-deploys-from-branch"],
+        "integration_branches": current["branches-gathering-changes-before-production"],
+        "doc": current["team-metrics-document"],
+    }
+    return msgspec.convert(settings, type=Settings), ()
 
 
 def _text(value: object) -> bool:

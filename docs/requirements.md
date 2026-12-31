@@ -54,7 +54,7 @@ Where the team's issues are, and so where production failures are recorded. Jira
 | Id | Requirement | Why | Jira Cloud | Who provides it | Can dora-tools set it? |
 |---|---|---|---|---|---|
 | **T1** | A space for the repository's issues, set in `.config/ianf-tracker.toml` (**R1**) | where production failures are recorded | a space (Jira's API calls it a project) | as jira-tools needs it | — |
-| **T2** | A way to mark an issue as a production failure: the failure label, `failure_label` in `.config/ianf-dora.toml` | marks an issue as a production failure | a label, which needs no setup | nothing to set | — |
+| **T2** | A way to mark an issue as a production failure: the failure label, `production-failure-issue-label` in `.config/ianf-dora.toml` | marks an issue as a production failure | a label, which needs no setup | nothing to set | — |
 | T3 | *Optional.* A way to link a failure to the issue whose work caused it | a cause can then be named by its issue; without it, it's recorded as a web link (**H5**) | an issue link type whose inward description reads `is caused by`, such as one named **Causes** (outward `causes`), under **Settings → System → Issue linking**; sites with Jira Service Management usually have one, named Problem/Incident | a tracker admin | Yes, with a site admin's consent, through Jira's API |
 | T4 | *Optional, for later.* A detection date on failure issues | lets a failure logged late give its real detection time | a **Detected** date field | a tracker admin | Yes, with a site admin's consent |
 
@@ -68,20 +68,17 @@ The collecting account needs only to read the space; it never changes an issue.
 | **R2** | A document for the team saying how the metrics apply to their process and what each person does | the habits (**H**) only work if everyone knows them | the developers | It can propose one |
 
 ```toml
-#:schema https://raw.githubusercontent.com/ianflanagan1/dora-tools/main/schema/ianf-dora.v1.json
-# Every setting is required. The version of this file's format, whose schema is in schema/.
-version = 1
-# The deployment environment whose deployments count as production, as the git host
-# names it, matched ignoring case.
-production = "production"
-# The label that marks an issue as a production failure.
-failure_label = "production-failure"
-# The branch production is deployed from.
-production_branch = "main"
-# Branches that gather changes on their way to production, such as develop. [] for none.
-integration_branches = []
-# The team's document (R2).
-doc = "docs/dora-metrics.md"
+#:schema https://raw.githubusercontent.com/ianflanagan1/dora-tools/main/schema/ianf-dora.v2.json
+# Every setting is required.
+version = 2
+# As the git host names it, matched ignoring case.
+production-deployment-environment = "production"
+production-failure-issue-label = "production-failure"
+production-deploys-from-branch = "main"
+# Such as develop. [] for none.
+branches-gathering-changes-before-production = []
+# R2.
+team-metrics-document = "docs/dora-metrics.md"
 ```
 
 ## The team's habits

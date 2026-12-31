@@ -163,7 +163,7 @@ class Context:
 
     @property
     def production_branch(self) -> str:
-        """The branch production is deployed from: production_branch in ianf-dora.toml, or the
+        """The branch production is deployed from: ianf-dora.toml's, or the
         repo's main branch."""
         return self.project.production_branch
 
@@ -244,7 +244,8 @@ def production_environment(ctx: Context) -> Result:
     if names:
         choices = ", ".join(names)
         fix.append(
-            f"Or, if production is one of those, set production in {FILE} to one of: {choices}."
+            "Or, if production is one of those, set production-deployment-environment in"
+            + f" {FILE} to one of: {choices}."
         )
     return missed(f"No environment {wanted}.", f"It has: {', '.join(names) or 'none'}.", fix=fix)
 
@@ -255,8 +256,8 @@ def deployment_step(ctx: Context) -> Result:
     fix = [
         f"Commit to {branch}'s bitbucket-pipelines.yml a step with `deployment: {wanted}` that"
         + " deploys production.",
-        f"Or, if production is deployed from another branch, set production_branch in {FILE}"
-        + " to it.",
+        "Or, if production is deployed from another branch, set production-deploys-from-branch in"
+        + f" {FILE} to it.",
     ]
     if text is None:
         return missed(f"No bitbucket-pipelines.yml on {branch}, or no branch {branch}.", fix=fix)
@@ -279,16 +280,20 @@ def dora_table(ctx: Context) -> Result:
             *ctx.project.problem,
             fix=[
                 f"Commit to {ctx.project.main_branch} a {FILE}:",
-                'version = 1, production = "<your production deployment environment>",',
-                'failure_label = "production-failure", production_branch = "<its branch>",',
-                'integration_branches = [], doc = "docs/dora-metrics.md"',
+                "version = 2",
+                'production-deployment-environment = "<its name on your git host>"',
+                'production-failure-issue-label = "production-failure"',
+                'production-deploys-from-branch = "<its branch>"',
+                "branches-gathering-changes-before-production = []",
+                'team-metrics-document = "docs/dora-metrics.md"',
                 "dora-tools' docs/requirements.md, under R1, lists every setting.",
             ],
         )
     settings = ctx.project.settings
     through = ", ".join(settings.integration_branches) or "no integration branch"
     return met(
-        f'production = "{settings.production}", failure_label = "{settings.failure_label}".',
+        f'production-deployment-environment = "{settings.production}",'
+        + f' production-failure-issue-label = "{settings.failure_label}".',
         f"Production deploys from {ctx.production_branch}; changes reach it through {through}.",
     )
 
@@ -302,7 +307,7 @@ def team_document(ctx: Context) -> Result:
         fix=[
             f"Commit {doc} to {branch} for the team: how the metrics apply to your process and"
             + " what each person does (dora-tools' docs/requirements.md, R2).",
-            f"Or, if it's elsewhere, set doc in {FILE} to its path.",
+            f"Or, if it's elsewhere, set team-metrics-document in {FILE} to its path.",
         ],
     )
 
@@ -425,14 +430,14 @@ def history_kept(ctx: Context) -> Result:
     } - named
     integration = named | detected
     notes = [
-        f"{branch} gathers changes on their way to {production}: name it in integration_branches"
-        + f" in {FILE}."
+        f"{branch} gathers changes on their way to {production}: name it in"
+        + f" branches-gathering-changes-before-production in {FILE}."
         for branch in sorted(detected)
     ]
     if not integration:
         return met(
             f"No branch gathers changes on their way to {production}.",
-            f"If one does, name it in integration_branches in {FILE}.",
+            f"If one does, name it in branches-gathering-changes-before-production in {FILE}.",
         )
     gathered = [p for p in ctx.merged if p.source in integration and p.destination == production]
     if not gathered:

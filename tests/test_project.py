@@ -90,12 +90,12 @@ def test_a_clone_not_on_bitbucket_stops(clone: Path):
 
 
 DORA = """\
-version = 1
-production = "prod"
-failure_label = "outage"
-production_branch = "release"
-integration_branches = ["develop", "next"]
-doc = "docs/dora.md"
+version = 2
+production-deployment-environment = "prod"
+production-failure-issue-label = "outage"
+production-deploys-from-branch = "release"
+branches-gathering-changes-before-production = ["develop", "next"]
+team-metrics-document = "docs/dora.md"
 """
 
 
@@ -116,6 +116,26 @@ def test_the_settings_are_read_from_the_main_branch():
     assert loaded.production_branch == "release"
 
 
+def test_version_1_with_its_shorter_names_is_still_read():
+    old = """\
+version = 1
+production = "prod"
+failure_label = "outage"
+production_branch = "release"
+integration_branches = ["develop", "next"]
+doc = "docs/dora.md"
+"""
+    assert load(old, TRACKER).settings == load(DORA, TRACKER).settings
+
+
+@pytest.mark.parametrize(
+    ("version", "setting"), [(1, "production-deployment-environment"), (2, "production")]
+)
+def test_one_versions_name_is_unknown_in_the_other(version: int, setting: str):
+    loaded = load(f'version = {version}\n{setting} = "prod"\n', TRACKER)
+    assert loaded.problem == (f"Unknown setting {setting} in .config/ianf-dora.toml.",)
+
+
 @pytest.mark.parametrize("setting", [*project.TEXT, *project.LISTS])
 def test_a_setting_left_out_is_named(setting: str):
     loaded = load(without(setting), TRACKER)
@@ -130,9 +150,12 @@ def test_a_setting_left_out_is_named(setting: str):
     [
         (None, "No .config/ianf-dora.toml on trunk"),
         (without("version"), "No version in .config/ianf-dora.toml"),
-        (DORA.replace("version = 1", "version = 2"), "is version 2, which this tool doesn't read"),
+        (DORA.replace("version = 2", "version = 9"), "is version 9, which this tool doesn't read"),
         (DORA + 'prod = "x"\n', "Unknown setting prod"),
-        (DORA.replace('"prod"', "1"), "production in .config/ianf-dora.toml must be text"),
+        (
+            DORA.replace('"prod"', "1"),
+            "production-deployment-environment in .config/ianf-dora.toml must be text",
+        ),
         (DORA.replace('["develop", "next"]', '"develop"'), "must be a list"),
         ("version = \n", "isn't valid TOML"),
     ],
@@ -166,7 +189,7 @@ def test_the_committed_tracker_file_is_kept_for_the_tracker_checks():
 
 def test_the_schema_has_the_settings_dora_reads():
     schema = msgspec.json.decode(
-        (Path(__file__).parent.parent / "schema" / "ianf-dora.v1.json").read_bytes(),
+        (Path(__file__).parent.parent / "schema" / "ianf-dora.v2.json").read_bytes(),
         type=dict[str, object],
     )
     properties = msgspec.convert(schema["properties"], type=dict[str, object])

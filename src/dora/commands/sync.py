@@ -62,7 +62,8 @@ def run(given: list[str], since: datetime | None = None) -> Done | NothingToDo:
     if not names:
         raise Precondition(
             "No repositories to sync.",
-            f"Name one, or list them as repos in {config.CONFIG}, as config.example.toml shows.",
+            f"Name one, or list them as repositories-synced-by-default in {config.CONFIG}, as"
+            + " config.example.toml shows.",
         )
     refs = [project.resolve(name) for name in names]
     store = Store(settings.database)

@@ -7,7 +7,7 @@ from cli_kit.outcome import Precondition
 
 from dora import config
 
-DATABASE = 'database = "~/dora.sqlite"\n'
+DATABASE = 'database-file = "~/dora.sqlite"\n'
 
 
 def test_without_a_file_it_says_to_copy_the_example(tmp_path: Path):
@@ -22,7 +22,11 @@ def test_without_a_file_it_says_to_copy_the_example(tmp_path: Path):
 
 @pytest.mark.parametrize(
     ("text", "missing"),
-    [(DATABASE, "repos"), ("repos = []\n", "database"), ("", "repos or database")],
+    [
+        (DATABASE, "repositories-synced-by-default"),
+        ("repositories-synced-by-default = []\n", "database-file"),
+        ("", "repositories-synced-by-default or database-file"),
+    ],
 )
 def test_a_setting_left_out_is_named(tmp_path: Path, text: str, missing: str):
     path = tmp_path / "config.toml"
@@ -34,7 +38,7 @@ def test_a_setting_left_out_is_named(tmp_path: Path, text: str, missing: str):
 
 def test_reads_the_repos_and_a_database_with_home_expanded(tmp_path: Path):
     path = tmp_path / "config.toml"
-    _ = path.write_text('repos = ["bitbucket.org/team/app"]\ndatabase = "~/dora.sqlite"\n')
+    _ = path.write_text('repositories-synced-by-default = ["bitbucket.org/team/app"]\n' + DATABASE)
     settings = config.load(path)
     assert settings.repos == ("bitbucket.org/team/app",)
     assert settings.database == Path.home() / "dora.sqlite"
@@ -43,11 +47,11 @@ def test_reads_the_repos_and_a_database_with_home_expanded(tmp_path: Path):
 @pytest.mark.parametrize(
     "text",
     [
-        'repos = "bitbucket.org/team/app"\n' + DATABASE,
-        "repos = []\ndatabase = 1\n",
-        'repos = []\ndatabase = ""\n',
-        "repos = []\nrpos = []\n" + DATABASE,
-        "repos = [\n",
+        'repositories-synced-by-default = "bitbucket.org/team/app"\n' + DATABASE,
+        "repositories-synced-by-default = []\ndatabase-file = 1\n",
+        'repositories-synced-by-default = []\ndatabase-file = ""\n',
+        "repositories-synced-by-default = []\nrepos = []\n" + DATABASE,
+        "repositories-synced-by-default = [\n",
     ],
 )
 def test_wrong_settings_stop_it(tmp_path: Path, text: str):
