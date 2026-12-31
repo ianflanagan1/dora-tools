@@ -1,20 +1,19 @@
 # See ~/projects/go/pool-worktrees/README.md.
-# Each key acts on the pool worktree unless it names the target.
 
 # dora reads config.toml, which git ignores, from the worktree it runs from.
-on-acquire-copy-from-main = ["config.toml"]
-on-acquire-copy-from-last-landed-pool-worktree = []
+on-acquire-copy-to-pool-worktree-from-main = ["config.toml"]
+on-acquire-copy-to-pool-worktree-from-last-landed-pool-worktree = []
 
 # .venv isn't here: it works only where it was made, since it holds the absolute
 # path.
-on-create-copy-from-target = []
+on-create-copy-to-pool-worktree-from-target = []
 
-on-reuse-keep = [".devbox", ".venv", ".ruff_cache"]
+on-reuse-keep-in-pool-worktree = [".devbox", ".venv", ".ruff_cache"]
 
-on-acquire-or-land-install-dependencies-command = ["devbox", "run", "--", "task", "setup:pool-worktree"]
+on-acquire-or-land-install-dependencies-in-pool-worktree-command = ["devbox", "run", "--", "task", "setup:pool-worktree"]
 
-on-land-verify-command = ["devbox", "run", "--", "task", "pre-commit"]
+on-land-verify-in-pool-worktree-command = ["devbox", "run", "--", "task", "pre-commit"]
 # The installed command runs from the main worktree's .venv, so a package out of
 # step there breaks it.
-on-land-install-dependencies-if-changed = ["devbox.lock", "uv.lock"]
+on-land-install-dependencies-in-pool-worktree-and-target-if-changed = ["devbox.lock", "uv.lock"]
 on-land-install-dependencies-in-target-command = ["devbox", "run", "--", "task", "setup:dependencies"]
