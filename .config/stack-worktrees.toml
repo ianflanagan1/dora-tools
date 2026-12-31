@@ -1,9 +1,18 @@
-#:schema https://raw.githubusercontent.com/ianflanagan1/stack-worktrees/main/schema/stack-worktrees.v3.json
+#:schema https://raw.githubusercontent.com/ianflanagan1/stack-worktrees/main/schema/stack-worktrees.v4.json
 
 # This repository's stack worktrees, for stack-worktrees: see ~/projects/cli/stack-worktrees. They
-# have no hostname or containers.
-version = 3
+# have no hostname, variables or containers.
+version = 4
+name = ""
+max-stack-worktrees = 9
+base-branch = "main"
 
-# Run in a new stack worktree, to set it up
+# up sets a new stack worktree up
 [commands]
 up = ["devbox", "run", "--", "task", "setup:stack-worktree"]
+refresh = []
+down = []
+
+[worktree]
+env-file = ""
+env = {}

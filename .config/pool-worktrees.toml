@@ -17,6 +17,10 @@ copy-from-target-when-new = []
 # reads the same settings.
 copy-from-main = ["config.toml"]
 
+# Gitignored cache folders copied from the last pool worktree that landed. There are
+# none.
+copy-cache-from-last-landed-pool-worktree = []
+
 # The lockfiles whose change makes a land run both install commands below.
 # Each worktree builds its own .venv from uv.lock; the installed command runs
 # from the main worktree's, so a package out of step there breaks it.
