@@ -1,37 +1,20 @@
-# The worktree pool's settings for this repository:
-# see ~/projects/go/pool-worktrees/README.md.
+# See ~/projects/go/pool-worktrees/README.md.
+# Each key acts on the pool worktree unless it names the target.
 
-# The gitignored paths a pool worktree keeps when it is taken again; every
-# other is deleted. Every acquire brings .venv up to date, and Ruff checks its
-# cache against the code.
-keep-on-reuse = [".devbox", ".venv", ".ruff_cache"]
+# dora reads config.toml, which git ignores, from the worktree it runs from.
+on-acquire-copy-from-main = ["config.toml"]
+on-acquire-copy-from-last-landed-pool-worktree = []
 
-# The gitignored folders copied into a new pool worktree from its target, the
-# worktree it works for. There are none: a .venv works only where it was made,
-# since it holds the absolute path.
-copy-from-target-when-new = []
+# .venv isn't here: it works only where it was made, since it holds the absolute
+# path.
+on-create-copy-from-target = []
 
-# config.toml lists the repositories dora sync syncs and where it keeps what it
-# reads, and git ignores it. dora reads it from the worktree it runs from, so a
-# pool worktree copies the main worktree's, and dora run from the pool worktree
-# reads the same settings.
-copy-from-main = ["config.toml"]
+on-reuse-keep = [".devbox", ".venv", ".ruff_cache"]
 
-# Gitignored cache folders copied from the last pool worktree that landed. There are
-# none.
-copy-cache-from-last-landed-pool-worktree = []
+on-acquire-or-land-install-dependencies-command = ["devbox", "run", "--", "task", "setup:pool-worktree"]
 
-# The lockfiles whose change makes a land run both install commands below.
-# Each worktree builds its own .venv from uv.lock; the installed command runs
-# from the main worktree's, so a package out of step there breaks it.
-lockfiles = ["devbox.lock", "uv.lock"]
-
-# What the pool runs here, and when; the tasks say what each does.
-# land-verify-command must pass before task pool:land fast-forwards the
-# branch. install-dependencies-in-pool-worktree-command runs on every acquire,
-# and a land runs both it and install-dependencies-in-target-command, which
-# runs in the worktree landed on, when it changes one of lockfiles.
-[commands]
-land-verify-command = ["devbox", "run", "--", "task", "pre-commit"]
-install-dependencies-in-pool-worktree-command = ["devbox", "run", "--", "task", "setup:pool-worktree"]
-install-dependencies-in-target-command = ["devbox", "run", "--", "task", "setup:dependencies"]
+on-land-verify-command = ["devbox", "run", "--", "task", "pre-commit"]
+# The installed command runs from the main worktree's .venv, so a package out of
+# step there breaks it.
+on-land-install-dependencies-if-changed = ["devbox.lock", "uv.lock"]
+on-land-install-dependencies-in-target-command = ["devbox", "run", "--", "task", "setup:dependencies"]
